@@ -30,11 +30,25 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/durgavarapraveen/provguard/main/scripts/install.ps1 | iex
 ```
 
-Or with Scoop (Windows), then run `provguard init`:
+Or with a package manager, then run `provguard init`:
+
+Homebrew (macOS, Linux):
+
+```bash
+brew install durgavarapraveen/provguard/provguard
+```
+
+Scoop (Windows):
 
 ```powershell
 scoop bucket add provguard https://github.com/durgavarapraveen/provguard
 scoop install provguard
+```
+
+winget (Windows):
+
+```powershell
+winget install DurgavaraPraveen.Provguard
 ```
 
 The script downloads the release binary, checks its SHA-256, and runs the guided setup:
