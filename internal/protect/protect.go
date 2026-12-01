@@ -713,6 +713,9 @@ func checkShell(an *shell.Analysis, raw, home, cwd string) Verdict {
 	if p := recursiveHomeRead(an, home, cwd); p != "" {
 		return deny("self_protect_secret", "blocked a recursive read of "+p+", which holds provguard's key. Leave the folder out, e.g. grep -r --exclude-dir=.provguard, tar --exclude=.provguard")
 	}
+	if c := codeWalksHome(an); c != "" {
+		return deny("self_protect_secret", "blocked code that walks your home folder, which holds provguard's key ("+short(c)+"). Name the folder you mean, or leave .provguard out")
+	}
 	cds := an.Cds
 	for _, w := range an.Writes {
 		if w.Op == "vcs" {

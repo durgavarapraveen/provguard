@@ -13,6 +13,13 @@
 - Package manager files: a Scoop bucket in this repository (`scoop bucket add provguard https://github.com/durgavarapraveen/provguard`), a Homebrew formula for the tap, and winget manifests. `scripts/packaging.sh` writes all three from a release's `SHA256SUMS`.
 - The three manifests for v0.5.2 are now in the repository: `bucket/provguard.json` (the Scoop bucket is live), `packaging/homebrew/provguard.rb` for the tap, and `packaging/winget/0.5.2/` for microsoft/winget-pkgs. The README lists `brew install`, `scoop install` and `winget install`. (#33, #34, #35)
 
+- **Security gaps closed** (#47, `docs/THREAT_MODEL.md`):
+  - A repo whose `.claude/settings.json` sets `disableAllHooks` is now reported by any session that works in it — the folder it starts in, and every repo a call reaches into, once per repo. Before, only `provguard doctor` and an agent's own `git clone` found it, so a repo you cloned yourself went unnoticed. (W1)
+  - Instruction files (`CLAUDE.md`, `AGENTS.md`, …) are checked on every call in the folders that call touches, not only at session start in the repo root and the starting folder. A `CLAUDE.md` in a subfolder the agent reaches, and one changed during the session, are read too; each file is checked once per content. (W2)
+  - `provguard config on-failure closed` blocks a call whose check crashes or times out, in any profile — strict's behaviour without strict's other rules. `provguard install` puts `"onFailure": "block"` on the hook to match, and `doctor` reports it when the two disagree. No value of the setting lets a call through where the profile would stop it. (W5)
+  - Inline code that walks your home folder is blocked (`python -c "os.walk(expanduser('~'))"`, `Path.home().rglob`, `fs.readdirSync(os.homedir(), {recursive:true})`, `Dir.glob(File.join(Dir.home, '**/*'))`, an archive of the home folder). Before, only commands provguard knows (`grep -r`, `tar`) were stopped, and inline code was checked only for a mention of provguard's files. Walking a named subfolder (`~/Downloads`) is still normal work. (W6)
+  - A passphrase of ordinary words is now matched in pieces, like a random secret. Such a value reads as "too regular to be random", so it had no pieces at all before and could be sent out in parts. Its pieces are 20 characters instead of 10, so ordinary text does not match by chance. (W7)
+
 ### Changed
 - Install commands name only their packages: option values (`npm --prefix web install x`, `cargo install --root dir x`, `uv add --group dev x`) no longer count as package names, and `npx -p pkg`, `uvx --from pkg` and `pipx run pkg` name the package they run. `cargo add` now counts as a package install.
 

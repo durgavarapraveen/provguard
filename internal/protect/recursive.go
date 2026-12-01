@@ -1,6 +1,7 @@
 package protect
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/durgavarapraveen/provguard/internal/shell"
@@ -159,4 +160,71 @@ func hasFlag(name string, args, flags []string) bool {
 		}
 	}
 	return false
+}
+
+// Inline code can walk a folder itself (python -c "for d,_,fs in os.walk(...)",
+// node -e "fs.readdirSync(h,{recursive:true})"), which no command name
+// gives away. Such code is blocked when it both walks a folder and names a
+// home folder, unless it leaves .provguard out. This is a text check on code
+// provguard cannot analyze, so it errs towards blocking.
+
+// walkCalls: library calls that read a folder tree.
+var walkCalls = []string{
+	"os.walk", "rglob", "iglob", "glob.glob", "scandir", "os.listdir", "walk_dir", "walkdir",
+	"copytree", "make_archive", "tarfile", "zipfile", "shutil.copytree",
+	"readdirsync", "readdir", "fs.cp", "fs.copy", "recursive: true", "recursive:true",
+	"dir.glob", "find.find", "file::find", "file.find", "pathname.glob",
+	"get-childitem", "gci -recurse", "-recurse", "compress-archive",
+	"filepath.walk", "walkdir(", "std::fs::read_dir",
+}
+
+// homeRoot matches code that names the home folder itself, or everything
+// under it. A named subfolder (expanduser("~/Downloads"), $HOME/src) does not
+// match: walking it does not reach provguard's folder.
+var homeRoot = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`expanduser\(\s*['"]~[/\\]?(?:\*|\*\*)?['"]`,      // expanduser("~"), ("~/**")
+	`path(?:lib\.path)?\.home\(\)`,                    // Path.home()
+	`os\.homedir\(\)|homedir\(\)|home_dir\(\)`,        // node, rust
+	`dir\.home\b`,                                     // ruby
+	`(?:os\.environ|env)\[['"](?:home|userprofile)['"]\]\s*(?:\)|,|\+\s*['"][/\\]?(?:\*|\*\*)?['"])`,
+	`getenv\(\s*['"](?:home|userprofile)['"]\s*\)\s*(?:\)|,|$)`,
+	`\$(?:env:)?home(?:[/\\](?:\*|\*\*)?)?['"\s,)]`,   // $HOME, $HOME/**
+	`%userprofile%[/\\]?(?:\*|\*\*)?["'\s,)]`,
+	`['"]~[/\\]?(?:\*|\*\*)?['"]`,                     // "~", "~/**"
+}, "|"))
+
+// codeWalksHome reports the inline code that walks a home folder, or "".
+func codeWalksHome(an *shell.Analysis) string {
+	for _, code := range an.Code {
+		l := strings.ToLower(code)
+		if strings.Contains(l, ".provguard") {
+			continue // the mention check already blocks this one, with a better message
+		}
+		if !hasAnySubstring(l, walkCalls) || !homeRoot.MatchString(code) {
+			continue
+		}
+		if strings.Contains(l, "provguard") { // an exclusion by name, without the dot
+			continue
+		}
+		return code
+	}
+	return ""
+}
+
+func hasAnySubstring(s string, subs []string) bool {
+	for _, x := range subs {
+		if strings.Contains(s, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// short trims code for a message.
+func short(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 60 {
+		return s[:60] + "…"
+	}
+	return s
 }

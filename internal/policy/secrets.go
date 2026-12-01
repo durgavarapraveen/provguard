@@ -171,15 +171,16 @@ func SecretPieceIn(text string, chunks []string, key fingerprint.Key) string {
 	}
 	left := maxPieces
 	h := key.Chunker()
-	scan := func(t string) bool {
-		for i := 0; i+fingerprint.ChunkLen <= len(t) && left > 0; i++ {
+	window := func(t string, n int) bool {
+		for i := 0; i+n <= len(t) && left > 0; i++ {
 			left--
-			if want[h.Of(t[i:i+fingerprint.ChunkLen])] {
+			if want[h.Of(t[i:i+n])] {
 				return true
 			}
 		}
 		return false
 	}
+	scan := func(t string) bool { return window(t, fingerprint.ChunkLen) }
 	n := 0
 	for _, tok := range tokenRe.FindAllString(text, -1) {
 		if n++; n > maxTokens || left <= 0 {
@@ -196,6 +197,12 @@ func SecretPieceIn(text string, chunks []string, key fingerprint.Key) string {
 				return "part, " + kind
 			}
 		}
+	}
+	// A word-like secret holds spaces and punctuation, so its pieces cross
+	// the token split. They are WordChunkLen long, which makes a chance
+	// match on ordinary text very unlikely, so the whole text is scanned.
+	if left > 0 && (window(text, fingerprint.WordChunkLen) || window(reverse(text), fingerprint.WordChunkLen)) {
+		return "part"
 	}
 	return ""
 }

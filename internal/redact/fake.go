@@ -17,6 +17,14 @@ var fakeMarkers = []string{
 // too regular to be random (one character repeated, a short alphabet run).
 // A real token is random, so it passes none of these.
 func LooksFake(v string) bool {
+	return NamedFake(v) || lowVariety(v)
+}
+
+// NamedFake reports only the first of those: the value names itself as a
+// test or doc value, in plain text or base64. It says nothing about how
+// regular the value is, so a passphrase of ordinary words is not fake by
+// this test, while "changeme" and "your-token-here" are.
+func NamedFake(v string) bool {
 	if hasMarker(v) {
 		return true
 	}
@@ -32,7 +40,7 @@ func LooksFake(v string) bool {
 			}
 		}
 	}
-	return lowVariety(v)
+	return false
 }
 
 func hasMarker(s string) bool {
