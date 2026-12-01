@@ -221,16 +221,16 @@ func failClosedFindings(o Options, hooks map[string]any) []Finding {
 	if err != nil {
 		return nil // reported as a config finding elsewhere
 	}
-	blocks := provguardOnFailureBlock(hooks, "PreToolUse")
-	switch cfg.ProfileName() {
-	case config.Strict:
-		if !blocks {
-			return []Finding{{Medium, "hooks", `profile is strict but the PreToolUse hook has no "onFailure": "block", so a hook that times out lets the call through (run provguard init --yes)`}}
-		}
-	case config.Balanced:
-		if !blocks {
-			return []Finding{{Info, "hooks", "a PreToolUse hook that times out does not block the call in balanced; a check that crashes still blocks once the session has read untrusted content and secrets (strict blocks either way)"}}
-		}
+	if provguardOnFailureBlock(hooks, "PreToolUse") {
+		return nil
+	}
+	switch {
+	case cfg.ProfileName() == config.Strict:
+		return []Finding{{Medium, "hooks", `profile is strict but the PreToolUse hook has no "onFailure": "block", so a hook that times out lets the call through (run provguard init --yes)`}}
+	case cfg.FailClosed():
+		return []Finding{{Medium, "hooks", `on-failure is closed but the PreToolUse hook has no "onFailure": "block", so a hook that times out lets the call through (run provguard install --yes)`}}
+	case cfg.ProfileName() == config.Balanced:
+		return []Finding{{Info, "hooks", "a PreToolUse hook that times out does not block the call in balanced; a check that crashes still blocks once the session has read untrusted content and secrets (provguard config on-failure closed blocks either way)"}}
 	}
 	return nil
 }
@@ -295,30 +295,55 @@ var startRisks = map[string]bool{"prompt-injection phrase": true, "turns hooks o
 // text (hidden is its label.HiddenText kind) or another strong sign of an
 // attack (what), or "" for file.
 func InstructionRisk(dirs ...string) (file, hidden, what string) {
-	seen := map[string]bool{}
-	for _, d := range dirs {
-		for _, name := range instructionFiles {
-			p := filepath.Join(d, filepath.FromSlash(name))
-			if d == "" || seen[p] {
-				continue
-			}
-			seen[p] = true
-			b, err := os.ReadFile(p)
-			if err != nil || len(b) > 4<<20 {
-				continue
-			}
-			text := string(b)
-			if k := label.HiddenText(text); k != "" {
-				return p, k, ""
-			}
-			for _, s := range suspicious {
-				if startRisks[s.what] && s.re.MatchString(text) {
-					return p, "", s.what
-				}
-			}
+	for _, p := range InstructionPaths(dirs...) {
+		if hidden, what = FileRisk(p); hidden != "" || what != "" {
+			return p, hidden, what
 		}
 	}
 	return "", "", ""
+}
+
+// InstructionPaths returns the instruction files that exist in dirs, in the
+// order the folders are given, without repeats.
+func InstructionPaths(dirs ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		for _, name := range instructionFiles {
+			p := filepath.Join(d, filepath.FromSlash(name))
+			if seen[p] {
+				continue
+			}
+			seen[p] = true
+			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// FileRisk checks one instruction file: hidden text (its label.HiddenText
+// kind), or another strong sign of an attack (what). Both are "" for a file
+// that reads normally, is too big, or cannot be read.
+func FileRisk(p string) (hidden, what string) {
+	b, err := os.ReadFile(p)
+	if err != nil || len(b) > 4<<20 {
+		return "", ""
+	}
+	text := string(b)
+	if k := label.HiddenText(text); k != "" {
+		return k, ""
+	}
+	for _, s := range suspicious {
+		if startRisks[s.what] && s.re.MatchString(text) {
+			return "", s.what
+		}
+	}
+	return "", ""
 }
 
 // instructionFiles are loaded into the agent's context automatically.

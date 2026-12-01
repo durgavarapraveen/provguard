@@ -124,6 +124,20 @@ func (c *Config) SetBlockMode(m string) error {
 	return fmt.Errorf("unknown value %q: use deny or ask", m)
 }
 
+// SetFailureMode sets what a crashed or timed-out check does: "closed"
+// denies the call, "default" follows the profile.
+func (c *Config) SetFailureMode(m string) error {
+	switch strings.ToLower(strings.TrimSpace(m)) {
+	case "default", "":
+		c.OnFailure = "" // the default; keep the file short
+		return nil
+	case "closed":
+		c.OnFailure = "closed"
+		return nil
+	}
+	return fmt.Errorf("unknown value %q: use closed or default", m)
+}
+
 var (
 	ownerRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	hostRe  = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$`)

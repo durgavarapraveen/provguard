@@ -133,6 +133,12 @@ func main() {
 // missed check is what the lethal-trifecta rule exists to stop. Audit never
 // denies.
 func failClosedReason(cfg config.Config, home, session string) string {
+	// on_failure: closed asks for strict's behaviour in any profile. It can
+	// only add denials, never remove them, so no value here lets a call
+	// through that the profile would stop.
+	if cfg.FailClosed() {
+		return "and provguard is set to block calls it cannot check (on-failure closed)"
+	}
 	switch cfg.ProfileName() {
 	case config.Strict:
 		return "and the strict profile blocks calls it cannot check"

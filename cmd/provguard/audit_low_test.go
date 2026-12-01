@@ -53,6 +53,14 @@ func TestFailClosedReason(t *testing.T) {
 		{"balanced with an unknown session", cfg("balanced"), "never-seen", false},
 		{"balanced with an unsafe id", cfg("balanced"), "../../etc/passwd", false},
 		{"a misspelled profile is balanced", cfg("balancd"), "red", true},
+		// on_failure: closed asks for strict's behaviour in any profile (W5).
+		{"closed denies a clean balanced session", config.Config{Profile: "balanced", OnFailure: "closed"}, "clean", true},
+		{"closed denies with no session", config.Config{Profile: "balanced", OnFailure: "closed"}, "", true},
+		{"closed denies in audit too", config.Config{Profile: "audit", OnFailure: "closed"}, "clean", true},
+		{"closed is case-insensitive", config.Config{Profile: "balanced", OnFailure: "Closed"}, "clean", true},
+		{"an unknown on_failure keeps the profile", config.Config{Profile: "balanced", OnFailure: "maybe"}, "clean", false},
+		{"on_failure open cannot weaken balanced", config.Config{Profile: "balanced", OnFailure: "open"}, "red", true},
+		{"on_failure open cannot weaken strict", config.Config{Profile: "strict", OnFailure: "open"}, "clean", true},
 	}
 	for _, c := range cases {
 		why := failClosedReason(c.cfg, home, c.session)
