@@ -163,10 +163,15 @@ func Post(e event.Event, env Env) Result {
 	// Secrets: all patterns for known-sensitive content, strong patterns elsewhere.
 	// Test fixtures hold fake tokens on purpose, so a token that looks fake
 	// (redact.LooksFake), found while reading or editing one file of tests,
-	// does not count. A random-looking token there counts: it may be a real
-	// one committed by mistake. All tokens are fingerprinted either way.
+	// is neither a secret nor fingerprinted: the repository commits that very
+	// file, and a fingerprint of it would block the push of its own tests. A
+	// random-looking token there still counts: it may be a real one committed
+	// by mistake.
 	r.Secrets = redact.Find(text, r.Sensitive)
-	if !r.Sensitive && len(r.Secrets) > 0 && !(testFixture(e) && allFake(r.Secrets)) {
+	if testFixture(e) {
+		r.Secrets = realLooking(r.Secrets)
+	}
+	if !r.Sensitive && len(r.Secrets) > 0 {
 		r.sensitive("secret_in_output:" + r.Secrets[0].Kind)
 	}
 	// Text hidden from the reader makes any content untrusted, even a file
@@ -181,13 +186,16 @@ func Post(e event.Event, env Env) Result {
 	return r
 }
 
-func allFake(ms []redact.Match) bool {
+// realLooking drops the values that look fake (redact.LooksFake), so a test
+// fixture's placeholder tokens are not fingerprinted.
+func realLooking(ms []redact.Match) []redact.Match {
+	var out []redact.Match
 	for _, m := range ms {
 		if !redact.LooksFake(m.Value) {
-			return false
+			out = append(out, m)
 		}
 	}
-	return true
+	return out
 }
 
 // fileTools read or change exactly one file, named by file_path.
