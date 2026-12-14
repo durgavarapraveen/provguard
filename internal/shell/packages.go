@@ -22,6 +22,17 @@ var cargoValueOpts = set("--version", "--vers", "--git", "--branch", "--tag", "-
 	"--bin", "--example", "--target-dir", "--config", "-Z", "--rename", "-p", "--package",
 	"--manifest-path", "--color")
 
+// goValueOpts: go install / get / run build flags whose value is the next
+// word. Most are written as -flag=value, which positionalSkipping drops.
+var goValueOpts = set("-C", "-o", "-p", "-ldflags", "-gcflags", "-asmflags", "-gccgoflags", "-tags",
+	"-mod", "-modfile", "-overlay", "-pkgdir", "-buildmode", "-compiler", "-installsuffix", "-pgo",
+	"-toolexec", "-exec", "-coverpkg", "-covermode", "-buildvcs")
+
+// gemValueOpts: gem install options that take a value (`gem install -v 1.0
+// rails`: 1.0 is not a gem name).
+var gemValueOpts = set("-v", "--version", "-i", "--install-dir", "-n", "--bindir", "-s", "--source",
+	"-P", "--trust-policy", "--platform", "-g", "--file", "--document", "--build-root", "--target-rbconfig")
+
 // remoteRunOpts: options of package runners that take a value. The values
 // of -p/--package (npx, bunx, dlx) and --from/--with (uvx) are the packages
 // themselves and are read separately.

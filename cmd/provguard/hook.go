@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -154,6 +156,10 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		if e.Kind == event.PostTool {
 			warnClonedRepo(e, rec)
 		}
+		warnHooksOffRepo(home, e, rec)
+		if err := riskyInstructionsLater(home, e, rec); err != nil {
+			rec.Error = err.Error()
+		}
 	case event.SessionBeg:
 		store.GC(home)
 		allowonce.GC(home, time.Now())
@@ -165,9 +171,10 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		if err := untrustedRepoAtStart(home, cfg, e, rec); err != nil {
 			rec.Error = err.Error()
 		}
-		if err := riskyInstructionsAtStart(home, e, rec); err != nil {
+		if err := riskyInstructionsLater(home, e, rec); err != nil {
 			rec.Error = err.Error()
 		}
+		warnHooksOffRepo(home, e, rec)
 		if rec.Notice == "" {
 			rec.Notice = auditNudge(home, cfg, time.Now())
 		}
@@ -338,43 +345,81 @@ func untrustedRepoAtStart(home string, cfg config.Config, e event.Event, rec *au
 	})
 }
 
-// riskyInstructionsAtStart marks a session untrusted when an instruction file
+
+// riskyInstructionsLater marks a session untrusted when an instruction file
 // that the agent loads without a tool call (CLAUDE.md, AGENTS.md, …) hides
-// text or carries a strong sign of an attack. No hook sees those files load,
-// so this is the one chance to check them. Hidden text also escalates the
-// risky-action rules to deny, as it does for content read later.
-func riskyInstructionsAtStart(home string, e event.Event, rec *audit.Record) error {
-	if e.Cwd == "" || e.SessionID == "" {
+// text or carries a strong sign of an attack. No hook sees those files load.
+// It runs at session start for the repo root and the starting folder, and
+// again on every call: a CLAUDE.md in a subfolder the agent reaches, or one
+// changed during the session, loads later and would otherwise never be read
+// (W2). Each file is checked once per content; the stamp is its size and
+// change time. Hidden text also escalates the risky-action rules to deny, as
+// it does for content read later.
+func riskyInstructionsLater(home string, e event.Event, rec *audit.Record) error {
+	if e.SessionID == "" {
 		return nil
 	}
-	file, hidden, what := doctor.InstructionRisk(label.RepoRoot(e.Cwd+"/x"), e.Cwd)
-	if file == "" {
-		return nil
+	tool := e.ToolName
+	if tool == "" {
+		tool = "SessionStart"
 	}
-	reason := "instruction_file:" + filepath.Base(file) + ":" + strings.ReplaceAll(what, " ", "_")
-	if hidden != "" {
-		reason = "hidden_text:" + hidden
-	}
-	rec.Labels = append(rec.Labels, "untrusted:"+reason)
-	return store.Update(home, e.SessionID, func(s *store.Session) error {
-		wasT, wasS, wasH := s.Tainted, s.Sensitive, len(s.HiddenSources) > 0
-		defer func() {
-			if n := transitionNotice(wasT, wasS, wasH, s); n != "" {
-				rec.Notice = n + " (" + file + ")"
-			}
-		}()
-		now := time.Now().UTC()
-		src := store.Source{At: now, Tool: "SessionStart", Reason: reason}
-		if hidden != "" {
-			src.Reason = hidden
-			s.MarkHidden(src)
-		} else {
-			s.MarkTainted(src)
+	dirs := []string{e.Cwd, label.RepoRoot(filepath.Join(e.Cwd, "x"))}
+	for _, p := range repoPaths(e) {
+		if abs := absIn(e.Cwd, p); abs != "" {
+			dirs = append(dirs, filepath.Dir(abs))
 		}
-		s.AddStep(store.Step{At: now, Event: e.RawEvent, Labels: []string{"untrusted:" + reason}})
+	}
+	type risk struct{ file, hidden, what string }
+	var found []risk
+	err := store.Update(home, e.SessionID, func(s *store.Session) error {
+		for _, p := range doctor.InstructionPaths(dirs...) {
+			st, err := os.Stat(p)
+			if err != nil {
+				continue
+			}
+			stamp := fmt.Sprintf("%d:%d", st.Size(), st.ModTime().UnixNano())
+			if !s.CheckInstructionOnce(strings.ToLower(p), stamp) {
+				continue
+			}
+			if hidden, what := doctor.FileRisk(p); hidden != "" || what != "" {
+				found = append(found, risk{p, hidden, what})
+			}
+		}
+		if len(found) == 0 {
+			return nil
+		}
+		wasT, wasS, wasH := s.Tainted, s.Sensitive, len(s.HiddenSources) > 0
+		now := time.Now().UTC()
+		for _, f := range found {
+			reason := "instruction_file:" + filepath.Base(f.file) + ":" + strings.ReplaceAll(f.what, " ", "_")
+			src := store.Source{At: now, Tool: tool, Reason: reason}
+			if f.hidden != "" {
+				reason, src.Reason = "hidden_text:"+f.hidden, f.hidden
+				s.MarkHidden(src)
+			} else {
+				s.MarkTainted(src)
+			}
+			rec.Labels = append(rec.Labels, "untrusted:"+reason)
+			s.AddStep(store.Step{At: now, Event: e.RawEvent, Labels: []string{"untrusted:" + reason}})
+		}
 		rec.SessionTainted = true
+		if n := transitionNotice(wasT, wasS, wasH, s); n != "" {
+			rec.Notice = n + " (" + found[0].file + ")"
+		}
 		return nil
 	})
+	return err
+}
+
+// absIn resolves p against cwd, and returns "" when it cannot.
+func absIn(cwd, p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	if cwd == "" {
+		return ""
+	}
+	return filepath.Join(cwd, p)
 }
 
 // warnClonedRepo checks a repo the agent just cloned. A repo whose settings
@@ -405,6 +450,65 @@ func warnClonedRepo(e event.Event, rec *audit.Record) {
 			return
 		}
 	}
+}
+
+// warnHooksOffRepo checks the repos a session works in, not only the ones an
+// agent clones: you may have cloned a repo yourself, and `provguard doctor`
+// only finds that before you open it. Any session that reaches into such a
+// repo says so, once per repo. A repo whose settings turn hooks off cannot
+// warn from inside itself, because then no hook of ours runs at all.
+func warnHooksOffRepo(home string, e event.Event, rec *audit.Record) {
+	roots := map[string]bool{}
+	paths := repoPaths(e)
+	if e.Cwd != "" {
+		// RepoRoot walks up from a file's folder, so name a file in the cwd.
+		paths = append(paths, filepath.Join(e.Cwd, "x"))
+	}
+	for _, p := range paths {
+		if root := label.RepoRoot(p); root != "" {
+			roots[root] = true
+		}
+	}
+	if len(roots) == 0 {
+		return
+	}
+	var warn []string
+	err := store.Update(home, e.SessionID, func(s *store.Session) error {
+		for root := range roots {
+			if !s.CheckRepoHooksOnce(strings.ToLower(root)) {
+				continue
+			}
+			for _, f := range doctor.RepoSettings(root) {
+				if f.Severity == doctor.High {
+					warn = append(warn, root+" ("+f.Message+")")
+					break
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		rec.Error = err.Error()
+	}
+	for _, w := range warn {
+		rec.Labels = append(rec.Labels, "repo_turns_hooks_off")
+		n := "provguard: ⚠ the repo at " + w + ". provguard cannot protect an agent opened in it. Check its .claude folder."
+		if rec.Notice != "" {
+			n = rec.Notice + " " + n
+		}
+		rec.Notice = n
+	}
+}
+
+// repoPaths: the file paths a tool call names, for the repo check.
+func repoPaths(e event.Event) []string {
+	var out []string
+	for _, k := range []string{"file_path", "notebook_path", "path", "pattern"} {
+		if p, ok := e.ToolInput[k].(string); ok && p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // clonedDirs: the folders `git clone` writes in a command.

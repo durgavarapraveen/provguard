@@ -76,6 +76,13 @@ type Session struct {
 	TaintedAgents []string `json:"tainted_agents,omitempty"`
 	// RepoOwners caches git repo root -> origin owner ("" = no remote).
 	RepoOwners map[string]string `json:"repo_owners,omitempty"`
+	// HooksCheckedRepos: repo roots already checked for settings that turn
+	// hooks off, so the warning is given once per repo per session.
+	HooksCheckedRepos []string `json:"hooks_checked_repos,omitempty"`
+	// InstructionChecks: instruction file -> size and change time when it
+	// was last checked. A file that changed during the session is checked
+	// again, and an unchanged one is not reported twice.
+	InstructionChecks map[string]string `json:"instruction_checks,omitempty"`
 
 	History []Step `json:"history,omitempty"`
 }
@@ -145,6 +152,42 @@ func (s *Session) AddChunks(fps ...string) {
 
 func (s *Session) AddFingerprints(fps ...string) {
 	s.Fingerprints = addUnique(s.Fingerprints, fps, MaxFingerprints)
+}
+
+// MaxInstructionChecks caps the instruction files remembered per session.
+const MaxInstructionChecks = 200
+
+// CheckInstructionOnce reports whether the instruction file at p, with the
+// given stamp (size and change time), still has to be checked. A file whose
+// stamp changed is checked again: a CLAUDE.md edited during the session
+// enters the context anew.
+func (s *Session) CheckInstructionOnce(p, stamp string) bool {
+	if s.InstructionChecks[p] == stamp {
+		return false
+	}
+	if s.InstructionChecks == nil {
+		s.InstructionChecks = map[string]string{}
+	}
+	if len(s.InstructionChecks) >= MaxInstructionChecks {
+		for k := range s.InstructionChecks { // drop one; the cap is a safety net
+			delete(s.InstructionChecks, k)
+			break
+		}
+	}
+	s.InstructionChecks[p] = stamp
+	return true
+}
+
+// CheckRepoHooksOnce reports whether root still has to be checked for
+// settings that turn hooks off, and records it as checked.
+func (s *Session) CheckRepoHooksOnce(root string) bool {
+	for _, r := range s.HooksCheckedRepos {
+		if r == root {
+			return false
+		}
+	}
+	s.HooksCheckedRepos = addUnique(s.HooksCheckedRepos, []string{root}, MaxValues)
+	return true
 }
 
 func (s *Session) AddTaintedAgent(id string) {

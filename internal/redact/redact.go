@@ -85,13 +85,19 @@ func String(s string) string {
 	return sb.String()
 }
 
+// contentHash matches a subresource-integrity value ("sha512-<base64>", as
+// npm and lock files carry) and the digest on its own. These are published
+// checksums of public files, not secrets, and treating one as a secret blocks
+// the push of any lock file or registry client that repeats it.
+var contentHash = regexp.MustCompile(`^(?:sha(?:1|256|384|512)[-:])[A-Za-z0-9+/_=-]{20,}$`)
+
 // highEntropy returns [start,end) spans of high-entropy strings that are not
-// parts of file paths.
+// parts of file paths or published content hashes.
 func highEntropy(s string) [][2]int {
 	var out [][2]int
 	for _, ix := range candidate.FindAllStringIndex(s, -1) {
 		m := s[ix[0]:ix[1]]
-		if entropy(m) > minEntropy && !(looksLikePath(m) && inPathPosition(s, ix[0])) {
+		if entropy(m) > minEntropy && !(looksLikePath(m) && inPathPosition(s, ix[0])) && !contentHash.MatchString(m) {
 			out = append(out, [2]int{ix[0], ix[1]})
 		}
 	}

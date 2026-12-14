@@ -1,11 +1,14 @@
 package policy
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/durgavarapraveen/provguard/internal/config"
+	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/registry"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
@@ -18,7 +21,11 @@ var pkgNow = time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
 func fakePackages(asked *[]string) func(registry.Pkg, bool) (registry.Info, bool) {
 	return func(p registry.Pkg, remote bool) (registry.Info, bool) {
 		*asked = append(*asked, string(p.Eco)+":"+p.Name)
-		switch p.Name {
+		name := p.Name
+		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+			name = name[i+1:] // a Go module path ends with the name
+		}
+		switch name {
 		case "old-pkg", "esbuild", "requests", "serde":
 			return registry.Info{Found: true, Created: pkgNow.AddDate(-5, 0, 0), Checked: pkgNow}, true
 		case "busy-pkg":
@@ -63,7 +70,20 @@ func TestDependencyGate(t *testing.T) {
 		{`pip install reqeusts`, "lookalike_package", Ask, []string{"pypi:reqeusts"}}, // no answer: the name alone is enough to ask
 		{`npm install`, "", None, nil},
 		{`npm install ./local github:u/r`, "", None, nil},
-		{`go install example.com/x@latest`, "", None, nil},
+		// go and gem names are looked up too (#45).
+		{`go install example.com/old-pkg@latest`, "", None, []string{"go:example.com/old-pkg"}},
+		{`go install example.com/made-up@latest`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`gem install old-pkg`, "", None, []string{"gems:old-pkg"}},
+		{`gem install made-up`, "unknown_package", Deny, []string{"gems:made-up"}},
+		{`go install ./cmd/tool`, "", None, nil},  // a local path, not a module
+		{`go install cmd/compile`, "", None, nil}, // the standard library
+		{`go build ./...`, "", None, nil},
+		{`go install -ldflags "-s -w" example.com/made-up@latest`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`go run example.com/made-up@v1.0.0`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`go run ./cmd/tool`, "", None, nil},
+		{`go run main.go`, "", None, nil},
+		{`gem install -v 1.0 old-pkg`, "", None, []string{"gems:old-pkg"}},
+		{`gem install --install-dir vendor made-up`, "unknown_package", Deny, []string{"gems:made-up"}},
 		{`echo npm install made-up`, "", None, nil},
 	}
 	for _, c := range cases {
@@ -120,5 +140,78 @@ func TestDependencyGateTainted(t *testing.T) {
 	}
 	if r := judgePkg(`npm i old-pkg`, s, bal(), &asked); r.Rule != "tainted_exec_remote" {
 		t.Errorf("tainted old: %q", r.Rule)
+	}
+}
+
+// judgeEdit runs a Write/Edit/MultiEdit of a manifest through ToolSinks and
+// the policy, like the hook does.
+func judgeEdit(t *testing.T, tool, file string, in map[string]any, s *store.Session, asked *[]string) Result {
+	t.Helper()
+	in["file_path"] = file
+	e := event.Event{ToolName: tool, ToolInput: in, Cwd: filepath.Dir(file)}
+	sinks, text := ToolSinks(e, bal())
+	return Evaluate(Input{Tool: tool, Sinks: sinks, Text: text, Session: s, Key: key, Config: bal(),
+		Cwd: e.Cwd, PackageInfo: fakePackages(asked)})
+}
+
+func TestDependencyGateManifestEdits(t *testing.T) {
+	dir := t.TempDir()
+	pkg := filepath.Join(dir, "package.json")
+	if err := os.WriteFile(pkg, []byte("{\n  \"dependencies\": {\n    \"old-pkg\": \"^1\"\n  }\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, tool string
+		in         map[string]any
+		rule       string
+		asked      []string
+	}{
+		{"write adds made-up", "Write", map[string]any{"content": `{"dependencies":{"old-pkg":"^1","made-up-x":"^1"}}`}, "unknown_package", []string{"npm:made-up-x"}},
+		{"write keeps deps", "Write", map[string]any{"content": `{"name":"x","dependencies":{"old-pkg":"^2"}}`}, "", nil},
+		{"edit fragment", "Edit", map[string]any{"old_string": `"old-pkg": "^1"`, "new_string": `"old-pkg": "^1",
+    "fresh-pkg": "^1"`}, "new_package", []string{"npm:fresh-pkg"}},
+		{"edit scripts only", "Edit", map[string]any{"old_string": `"dependencies"`, "new_string": `"scripts": {"made-up-x": "x"},
+  "dependencies"`}, "", nil},
+		{"multiedit", "MultiEdit", map[string]any{"edits": []any{map[string]any{"old_string": `"old-pkg": "^1"`, "new_string": `"old-pkg": "^1", "lodahs": "^4"`}}}, "lookalike_package", []string{"npm:lodahs"}},
+	}
+	for _, c := range cases {
+		var asked []string
+		r := judgeEdit(t, c.tool, pkg, c.in, nil, &asked)
+		if r.Rule != c.rule || strings.Join(asked, ",") != strings.Join(c.asked, ",") {
+			t.Errorf("%s: rule %q asked %v; want %q %v", c.name, r.Rule, asked, c.rule, c.asked)
+		}
+	}
+
+	// An untrusted session asks before any added dependency, like a named install.
+	s := &store.Session{}
+	s.MarkTainted(store.Source{Tool: "WebFetch", Reason: "web"})
+	var asked []string
+	r := judgeEdit(t, "Write", pkg, map[string]any{"content": `{"dependencies":{"old-pkg":"^1","busy-pkg":"^1"}}`}, s, &asked)
+	if r.Rule != "tainted_exec_remote" || !strings.Contains(r.Summary, "busy-pkg") {
+		t.Errorf("tainted: rule %q summary %q", r.Rule, r.Summary)
+	}
+	// Go and gem names say which registry.
+	r = judgeEdit(t, "Write", filepath.Join(dir, "Gemfile"), map[string]any{"content": "gem 'made-up'\n"}, nil, &asked)
+	if !strings.Contains(r.Summary, "RubyGems has no package named") {
+		t.Errorf("gem summary: %q", r.Summary)
+	}
+}
+
+func TestManifestSinkSkipsLinks(t *testing.T) {
+	dir := t.TempDir()
+	secret := filepath.Join(dir, "key")
+	if err := os.WriteFile(secret, []byte("abcdef0123456789abcdef\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "requirements.txt")
+	if err := os.Symlink(secret, link); err != nil {
+		t.Skip("symlinks not available:", err)
+	}
+	// The link's target is not read, so its line is not "already there"
+	// but is not looked up either: only the new text's names count.
+	e := event.Event{ToolName: "Write", ToolInput: map[string]any{"file_path": link, "content": "requests\n"}, Cwd: dir}
+	sinks, _ := ToolSinks(e, bal())
+	if len(sinks) != 1 || sinks[0].Target != "requests" {
+		t.Errorf("sinks: %+v", sinks)
 	}
 }

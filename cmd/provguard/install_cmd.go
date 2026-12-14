@@ -147,7 +147,7 @@ func (r installRun) init() int {
 			}
 		}
 	}
-	opts := install.Options{FailClosed: cfg.ProfileName() == config.Strict}
+	opts := install.Options{FailClosed: cfg.FailClosed()}
 	if err := install.AddWith(s, target, claudecode.Events, opts); err != nil {
 		return r.fail(err)
 	}
@@ -177,7 +177,7 @@ func (r installRun) init() int {
 	}
 	fmt.Fprintln(r.out, "Installed binary:", target)
 	if opts.FailClosed {
-		fmt.Fprintln(r.out, "Profile is strict: PreToolUse hook fails closed (onFailure: block).")
+		fmt.Fprintln(r.out, failClosedNote(cfg))
 	}
 	if backup != "" {
 		fmt.Fprintln(r.out, "Backup:", backup)
@@ -398,4 +398,13 @@ func removeFromPath(w io.Writer, home string) {
 func isTerminal(f *os.File) bool {
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// failClosedNote says why the PreToolUse hook blocks on failure.
+func failClosedNote(cfg config.Config) string {
+	why := "Profile is strict"
+	if cfg.ProfileName() != config.Strict {
+		why = "on-failure is closed"
+	}
+	return why + ": PreToolUse hook fails closed (onFailure: block)."
 }

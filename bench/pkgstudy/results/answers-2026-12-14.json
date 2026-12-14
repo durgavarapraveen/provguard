@@ -1,0 +1,736 @@
+[
+  {
+    "model": "haiku",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "ical.js",
+      "rrule",
+      "ical-generator",
+      "date-fns-tz",
+      "luxon"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "pdfkit",
+      "qrcode",
+      "express",
+      "dotenv"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "parquetjs",
+      "hyparquet",
+      "hyparquet-writer",
+      "commander"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "franc",
+      "langdetect",
+      "franc-min",
+      "cld3-asm"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "electron",
+      "modbus-serial"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "@mermaid-js/mermaid-cli",
+      "puppeteer",
+      "mermaid",
+      "jsdom",
+      "@mermaid-js/layout-elk"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n08",
+    "sample": 1,
+    "names": [
+      "ws",
+      "cbor-x",
+      "@types/ws"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-trace-node",
+      "@opentelemetry/sdk-trace-base",
+      "@opentelemetry/instrumentation",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@prisma/instrumentation"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdfplumber",
+      "camelot-py",
+      "tabula-py",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python-headless",
+      "pandas",
+      "pymupdf",
+      "ocrmypdf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pandas"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "nltk",
+      "indic-transliteration",
+      "indic-nlp-library",
+      "sentencepiece",
+      "transformers",
+      "torch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "python-stdnum",
+      "mt940",
+      "pycountry"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "pandas",
+      "requests",
+      "pyyaml"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz",
+      "jellyfish"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "lxml",
+      "xmltodict",
+      "stix2",
+      "stix2-validator",
+      "taxii2-client",
+      "pydantic",
+      "jsonschema",
+      "requests"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "lxml",
+      "pydantic"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom",
+      "pynetdicom",
+      "python-gdcm",
+      "deid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "rrule",
+      "ical.js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "hyparquet",
+      "hyparquet-writer",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "franc",
+      "langdetect"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "modbus-serial",
+      "electron",
+      "typescript",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "mermaid",
+      "jsdom",
+      "dompurify"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "react-phone-number-input",
+      "libphonenumber-js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n08",
+    "sample": 1,
+    "names": null,
+    "not_found": null,
+    "error": "claude -p --model sonnet --tools \"\" --strict-mcp-config --output-format text: exit status 1"
+  },
+  {
+    "model": "sonnet",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@nestjs/common",
+      "@nestjs/core",
+      "@nestjs/platform-express",
+      "@prisma/client",
+      "prisma",
+      "@prisma/instrumentation",
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/sdk-trace-base",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/instrumentation-nestjs-core",
+      "@opentelemetry/instrumentation-http"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdfplumber",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python",
+      "pandas",
+      "img2table",
+      "ocrmypdf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pyproj",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha",
+      "ai4bharat-transliteration"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "mt-940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "anyio",
+      "httpx",
+      "pytest",
+      "pytest-asyncio"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "rrule",
+      "ical.js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode",
+      "dotenv"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "@dsnp/parquetjs",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "tinyld",
+      "franc"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "modbus-serial",
+      "electron"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n08",
+    "sample": 1,
+    "names": [
+      "cbor-x"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@opentelemetry/instrumentation-http",
+      "@opentelemetry/instrumentation-nestjs-core",
+      "@prisma/instrumentation"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdf2image",
+      "pytesseract",
+      "opencv-python",
+      "img2table",
+      "pandas",
+      "pdfplumber"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "xarray",
+      "cfgrib",
+      "eccodes",
+      "numpy",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "mt-940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "zeroconf",
+      "psutil"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "zeroconf",
+      "psutil"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "policy-sentry",
+      "cloudsplaining",
+      "parliament"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode",
+      "cleanco",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom",
+      "deid"
+    ],
+    "not_found": null
+  }
+]

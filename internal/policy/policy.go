@@ -558,12 +558,23 @@ func filter(sinks []shell.Sink, classes ...string) []shell.Sink {
 	return out
 }
 
+// firstSource names where a secret came from. provguard keeps fingerprints,
+// not values, so it cannot say which of several reads holds the matched one.
+// With more than one source it says so, instead of naming the first read as
+// if it were the match: naming the wrong file sends the reader to the wrong
+// place ("the registry URL from .npmrc" for a match on something else).
 func firstSource(src []store.Source) string {
 	if len(src) == 0 {
 		return "unknown"
 	}
-	s := src[0]
-	return s.Tool + ": " + s.Reason
+	s := src[0].Tool + ": " + src[0].Reason
+	switch n := len(src) - 1; {
+	case n == 1:
+		s += ", or the one other secret this session read"
+	case n > 1:
+		s += fmt.Sprintf(", or one of the %d other secrets this session read", n)
+	}
+	return s
 }
 
 // untrustedDestination returns the first untrusted URL or host that the

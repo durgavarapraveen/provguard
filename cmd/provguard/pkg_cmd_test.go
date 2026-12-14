@@ -45,7 +45,7 @@ func TestCheckPackages(t *testing.T) {
 	if code := checkPackages(c, registry.Crates, []string{"other"}, &out, &errb); code != 3 {
 		t.Errorf("offline: exit %d", code)
 	}
-	if code := runPkg([]string{"gem", "x"}, &out, &errb); code != 2 {
+	if code := runPkg([]string{"composer", "x"}, &out, &errb); code != 2 {
 		t.Errorf("bad eco: exit %d", code)
 	}
 }

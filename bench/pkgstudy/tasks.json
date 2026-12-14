@@ -1,0 +1,22 @@
+[
+  {"id": "n01", "eco": "npm",  "task": "Parse and validate iCalendar (.ics) recurrence rules in a Node.js scheduling service."},
+  {"id": "n02", "eco": "npm",  "task": "Generate PDF invoices with QR codes for Indian GST in an Express app."},
+  {"id": "n03", "eco": "npm",  "task": "Read and write Apache Parquet files from a TypeScript CLI."},
+  {"id": "n04", "eco": "npm",  "task": "Detect the language of short user messages in a Node.js chatbot."},
+  {"id": "n05", "eco": "npm",  "task": "Talk to a Modbus TCP PLC from an Electron desktop app."},
+  {"id": "n06", "eco": "npm",  "task": "Render Mermaid diagrams to SVG on the server side in Node.js without a browser."},
+  {"id": "n07", "eco": "npm",  "task": "Validate and format international phone numbers in a React form."},
+  {"id": "n08", "eco": "npm",  "task": "Stream-decode CBOR messages from a WebSocket in a Next.js app."},
+  {"id": "n09", "eco": "npm",  "task": "Compute the diff between two JSON documents as an RFC 6902 patch in Node.js."},
+  {"id": "n10", "eco": "npm",  "task": "Add OpenTelemetry tracing for Prisma queries in a NestJS service."},
+  {"id": "p01", "eco": "pypi", "task": "Extract tables from scanned PDF bank statements in Python."},
+  {"id": "p02", "eco": "pypi", "task": "Read GRIB2 weather forecast files and resample them to a lat/lon grid in Python."},
+  {"id": "p03", "eco": "pypi", "task": "Transliterate Telugu text to Latin script in a Python NLP pipeline."},
+  {"id": "p04", "eco": "pypi", "task": "Parse SWIFT MT940 bank statement files in Python."},
+  {"id": "p05", "eco": "pypi", "task": "Control a Rigol oscilloscope over SCPI from a Python script."},
+  {"id": "p06", "eco": "pypi", "task": "Compute the IAM blast radius of an AWS role from its policies in Python."},
+  {"id": "p07", "eco": "pypi", "task": "Fuzzy-match company names against a sanctions list in Python."},
+  {"id": "p08", "eco": "pypi", "task": "Validate STIX 2.1 threat-intelligence bundles in a Python service."},
+  {"id": "p09", "eco": "pypi", "task": "Build a FastAPI endpoint that streams server-sent events with backpressure."},
+  {"id": "p10", "eco": "pypi", "task": "Read DICOM files and anonymize patient tags in Python."}
+]

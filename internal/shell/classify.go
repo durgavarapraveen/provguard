@@ -600,10 +600,20 @@ func classify(a *Analysis, name string, args []string) {
 			}
 		}
 	case name == "go" || name == "gem":
-		if len(pos) > 0 {
-			switch pos[0] {
+		opts := goValueOpts
+		if name == "gem" {
+			opts = gemValueOpts
+		}
+		if pp := positionalSkipping(args, opts); len(pp) > 0 {
+			switch pp[0] {
 			case "install", "get":
-				a.sink(ExecRemote, "package_install:"+name, strings.Join(pos[1:], " "))
+				a.sink(ExecRemote, "package_install:"+name, strings.Join(pp[1:], " "))
+			case "run":
+				// `go run pkg@version` fetches and runs a module; without
+				// @version it runs local code.
+				if name == "go" && len(pp) > 1 && strings.Contains(pp[1], "@") {
+					a.sink(ExecRemote, "run_remote_package:go", pp[1])
+				}
 			case "publish", "push":
 				a.sink(Egress, name+"_publish", "")
 			}

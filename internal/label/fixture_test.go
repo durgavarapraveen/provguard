@@ -34,13 +34,20 @@ func TestFixtureTokensIgnored(t *testing.T) {
 	}
 }
 
-// A token in a real fixture is still fingerprinted, and a link inside
-// testdata/ to a file elsewhere is not a fixture.
-func TestFixtureFingerprinted(t *testing.T) {
+// A fake token in a test fixture is not fingerprinted (#44): the repository
+// commits that file, and a fingerprint of it would block the push of its own
+// tests. A real-looking token in the same file is fingerprinted.
+func TestFixtureFakeTokenNotFingerprinted(t *testing.T) {
 	out := map[string]any{"file": map[string]any{"content": fakeGitHub}}
 	r := Post(post("Read", map[string]any{"file_path": "/proj/x_test.go"}, out), Env{})
-	if r.Sensitive || len(r.Secrets) == 0 {
-		t.Errorf("fixture: sensitive=%v secrets=%d; want false, >0", r.Sensitive, len(r.Secrets))
+	if r.Sensitive || len(r.Secrets) != 0 {
+		t.Errorf("fake fixture token: sensitive=%v secrets=%d; want false, 0", r.Sensitive, len(r.Secrets))
+	}
+	real := "ghp_" + randomBody(36)
+	out = map[string]any{"file": map[string]any{"content": real}}
+	r = Post(post("Read", map[string]any{"file_path": "/proj/x_test.go"}, out), Env{})
+	if len(r.Secrets) == 0 {
+		t.Error("a real-looking token in a test file was not fingerprinted")
 	}
 }
 

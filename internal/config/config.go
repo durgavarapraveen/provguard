@@ -48,6 +48,13 @@ type Config struct {
 	// approval prompt. Self-protection always denies; strict ignores this.
 	BlockMode string `json:"block_mode,omitempty"`
 
+	// OnFailure "closed" denies a call whose check crashed or timed out, in
+	// any profile. Empty is the profile's default: strict always fails
+	// closed, audit always fails open, and balanced fails open unless the
+	// session has read both untrusted content and secrets. There is no value
+	// that lets such a call through where the profile would stop it.
+	OnFailure string `json:"on_failure,omitempty"`
+
 	// SessionTitleIcon puts the trust icon (🔴 🟡 🟠) in front of the session
 	// title, so untrusted sessions stand out in the app's session list.
 	// Default true.
@@ -145,6 +152,12 @@ func (c Config) TitleIconOn() bool { return c.SessionTitleIcon == nil || *c.Sess
 
 // BlockAsks reports block_mode "ask" (any other value means deny).
 func (c Config) BlockAsks() bool { return strings.EqualFold(strings.TrimSpace(c.BlockMode), "ask") }
+
+// FailClosed reports on_failure "closed": a check that crashes or times out
+// denies the call, in every profile. The strict profile always does this.
+func (c Config) FailClosed() bool {
+	return strings.EqualFold(strings.TrimSpace(c.OnFailure), "closed") || c.ProfileName() == Strict
+}
 
 func (c Config) RepoOwnerTrusted(owner string) bool {
 	return contains(c.TrustedRepoOwners, owner)

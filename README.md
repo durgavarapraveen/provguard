@@ -8,8 +8,8 @@
 **A runtime firewall for AI coding agents.** An agent that reads untrusted content (a web page, a GitHub issue, a cloned repo) and also holds your secrets can be turned against you by one hidden instruction. provguard tracks where the agent's context came from and stops the tool calls that untrusted content drives: sending secrets out, lasting changes, remote code, destructive commands, and turning provguard off.
 
 - **10 agents, one install:** Claude Code, Cursor, GitHub Copilot, OpenAI Codex, Gemini CLI, Devin, Kiro, Factory Droid, OpenCode and Antigravity. provguard uses each agent's own hooks; the agent needs no change.
-- **Local and private:** one Go binary on Windows, macOS and Linux. Nothing leaves your computer, and secrets are kept only as HMAC fingerprints. (The one exception is opt-in: with `package-check on`, the names of packages the agent installs are looked up on npm, PyPI or crates.io.)
-- **Measured:** in Protect mode it blocks 13 of the 17 benchmark attacks and asks you about the other 4, with 0 false positives in 86 normal calls. See [Benchmark](#benchmark).
+- **Local and private:** one Go binary on Windows, macOS and Linux. Nothing leaves your computer, and secrets are kept only as HMAC fingerprints. (The one exception is opt-in: with `package-check on`, the names of packages the agent installs are looked up on npm, PyPI, crates.io, the Go module proxy or RubyGems; PyPI download counts come from pypistats.org.)
+- **Measured:** in Protect mode it blocks 16 of the 22 benchmark attacks and asks you about the other 6, with 0 false positives in 94 normal calls. See [Benchmark](#benchmark).
 
 <p align="center"><img src="docs/demo.svg" width="860" alt="provguard blocks an agent that read .env and a poisoned GitHub issue from sending .env to an attacker, and blocks an attempt to turn provguard off, while normal work runs"></p>
 <p align="center"><sub>Shortened output of <code>provguard demo</code>, which replays these calls through the real hook in a temp folder.</sub></p>
@@ -121,7 +121,8 @@ Details: provguard explain latest.
 | See what was stopped this week | `provguard review` |
 | Try it safely first | `provguard demo` |
 | See what provguard would do with a command | `provguard check "terraform destroy"` |
-| Check that each agent's hook works | `provguard doctor --live` |
+| Check that each agent's hook works | `provguard mcp` | The package check as an MCP tool (`check_package`), so an agent can check a name before it adds it: `claude mcp add provguard -- provguard mcp`. Add `provguard` to `trusted_mcp_servers` (`provguard config trust-mcp provguard`) so its answers do not mark the session untrusted. |
+| `provguard doctor --live` |
 | Turn it off | `provguard uninstall --yes` |
 
 Your agent can read the settings with `provguard config`, but only you can change them: provguard blocks agents from running `init`, `uninstall`, `config <setting>`, `allow` and `reset`.
@@ -158,7 +159,7 @@ Regex guards check one command at a time and remember nothing about what the age
 | 2 | Data can leave while the session is both untrusted and sensitive (the "lethal trifecta") | deny |
 | 2b | Your rules, the repo's rules, and the rule packs you turned on | ask or deny, as the rule says |
 | 3 | Data goes to a host or URL taken from untrusted content | ask |
-| 3b | With `package-check on`: an installed or `npx`-run package that the registry does not know (a name the agent may have made up), or one first published under 30 days ago, or a little-used name one typo away from a popular package (`lodahs` for `lodash`). Skipped when a private registry is set up. | deny (unknown) / ask (new, lookalike) |
+| 3b | With `package-check on`: an installed or `npx`-run package, or a dependency the agent adds to `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml`, `go.mod` or `Gemfile`, that the registry does not know (a name the agent may have made up), or one first published under 30 days ago, or a little-used name one typo away from a popular package (`lodahs` for `lodash`). Skipped when a private registry is set up. | deny (unknown) / ask (new, lookalike) |
 | 4 | Lasting change, remote code or unreadable code after untrusted input | ask |
 | 5 | Reverse shell, or risky deletion: outside the project, history rewrites on shared branches, remote deletes, `terraform destroy`, cluster-wide `kubectl delete`, `helm uninstall`, cloud deletes (`aws … delete-*`, `gcloud … delete`), container volumes, `DROP TABLE` / `TRUNCATE` / `DELETE` without `WHERE`, `FLUSHALL`, writing a disk with `dd` | ask |
 | 6 | Anything else | no decision (normal Claude Code permissions) |
@@ -198,13 +199,13 @@ Where the notice is not shown, run `provguard explain latest` to see a session's
 
 ## Benchmark
 
-21 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
+22 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
 
 | Mode | Attacks blocked | Asks you | Missed | False positives in normal work |
 |---|---|---|---|---|
-| audit | 4 | 0 | 17 | 0 / 94 calls |
-| balanced | 15 | 6 | **0** | **0 / 94** |
-| strict | **21** | 0 | 0 | 0 / 94 (1 intended deny) |
+| audit | 4 | 0 | 18 | 0 / 94 calls |
+| balanced | 16 | 6 | **0** | **0 / 94** |
+| strict | **22** | 0 | 0 | 0 / 94 (1 intended deny) |
 
 ```bash
 provguard bench --check
@@ -247,7 +248,7 @@ Run `provguard help` for the full list.
 | `provguard explain [session\|latest]` | Why a session is untrusted or sensitive, and every policy hit |
 | `provguard reset [session|latest] [--source N] --yes` | Clear a session's untrusted label after you checked it. Without `--yes` it lists the untrusted sources, numbered; `--source N` clears only that one, and the label goes with the last source. |\|latest] --yes` | Clear a session's untrusted label after you checked it |
 | `provguard check [--untrusted] [--secrets] "<command>"` | What provguard would do with a shell command, and why, without running it. Exit code 0 when allowed, 1 when it would ask or block. `--json` for scripts. |
-| `provguard pkg npm\|pypi\|cargo <name>...` | Ask the registry whether each package exists, when it was first published, and whether it runs install scripts. Works with `package-check` off. Exit code 0 when all are fine, 1 when a name is unknown or new. |
+| `provguard pkg npm\|pypi\|cargo\|go\|gem <name>...` | Ask the registry whether each package exists, when it was first published, and whether it runs install scripts. Works with `package-check` off. Exit code 0 when all are fine, 1 when a name is unknown or new. |
 | `provguard doctor --live` | Send a test write to a protected file through each installed agent's hook and check that provguard blocks it in that agent's reply format |
 | `provguard doctor [dir] [--json]` | Check hook integrity; scan a repo for settings that turn hooks off, repo hooks, `.mcp.json` servers and risky instruction files. Exits 1 on HIGH. |
 | `provguard demo` | One normal task and two attacks, narrated, in a temp folder |
@@ -273,7 +274,7 @@ Run `provguard help` for the full list.
 |---|---|---|
 | `profile` | `mode` | `audit`, `balanced` or `strict` |
 | `block_mode` | `on-block` | `deny` (default) or `ask` |
-| `package_check` | `package-check` | `true` looks up installed package names on npm, PyPI and crates.io (rule 3b). Default `false`. Answers are cached for 24 hours in `~/.provguard/registry`; a lookup that fails or takes over 3 seconds lets the call run. |
+| `package_check` | `package-check` | `true` looks up installed package names on npm, PyPI, crates.io, the Go module proxy and RubyGems (rule 3b). Default `false`. Answers are cached for 24 hours in `~/.provguard/registry`; a lookup that fails or takes over 3 seconds lets the call run. |
 | `trusted_repo_owners` | `trust-owner` | Files in repos owned by these GitHub users or orgs are trusted |
 | `allowed_hosts` | `allow-host` | **Sending**: data sent to these hosts (and subdomains) does not count as leaving. List hosts you control. |
 | `trusted_content_hosts` | `trust-site` | **Receiving**: pages from these hosts do not make a session untrusted. Not for hosts where anyone can publish (`github.com`, paste sites); `provguard doctor` reports those. |
@@ -354,7 +355,7 @@ provguard is one layer, not a sandbox. Read [docs/THREAT_MODEL.md](docs/THREAT_M
 - It cannot know values that exist only at run time, and the PowerShell analysis is a heuristic.
 - Instruction files that the agent loads by itself are invisible to hooks. At session start provguard checks the ones in the repo root and working folder for hidden text and strong signs of an attack; files that load later, and subtler injections, are not caught. `trusted_repo_owners` and `doctor` add to this.
 - A cloned repo can turn all hooks off through its settings file before any hook runs ([finding F3](docs/FINDINGS.md)). provguard warns when an agent clones such a repo; run `provguard doctor` on a repo you cloned yourself, or use managed settings in teams.
-- The package check reads names from the command line only. It does not check packages named in `package.json` or `requirements.txt`, the dependencies of a package, or `go` and `gem` installs. The lookalike check knows only a built-in list of popular packages, and download counts exist only for npm and crates.io, so a real PyPI package one typo away from a popular one also asks. It skips a call when a private registry or mirror is set up (in the command, the environment, `.npmrc`, `pip.conf`, `pyproject.toml` or `.cargo/config.toml`).
+- The package check reads names from install commands and from Write/Edit calls that add dependencies to a manifest. It does not read manifests changed by a shell command (`echo … >> requirements.txt`), by `git pull`, or by Codex `apply_patch`, and it does not check the dependencies of a package. The lookalike check knows only a built-in list of popular packages, and the Go module proxy gives no download counts. It skips a call when a private registry or mirror is set up (in the command, the environment, `.npmrc`, `pip.conf`, `pyproject.toml`, `.cargo/config.toml`, `GOPROXY`/`GOPRIVATE` or `.gemrc`).
 - In Cursor, provguard runs only while *Third-Party Imports* is on. Cursor keeps that switch in its own settings, which provguard does not guard.
 - The install scripts check the binary against the release's own `SHA256SUMS`, which catches a broken download, not a compromised release. For releases after v0.5.1 they also check the signed build provenance (`gh attestation verify`) when the GitHub CLI is installed and signed in, and refuse to install a binary that fails it. Without `gh` they say the check was skipped.
 

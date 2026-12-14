@@ -128,6 +128,20 @@ Lesson: the audit log is the best test input. Real sessions produced 4 bugs in 1
 - Live `status` on the author's session showed it **sensitive** from `Edit: secret_in_output:bearer`: editing a test file that holds a fake `Bearer …` token. Fake credentials in test fixtures mark a session sensitive.
 - Fixed: a token found by Read/Edit/Write on one test file (`*_test.*`, `test_*`, `*.test.*`, `*.spec.*`, or under `testdata/`, `fixtures/`, `__tests__/`, `__mocks__/`) no longer marks the session sensitive. Files sensitive by name (`.env`, keys) still do, and so does the same token in shell output. Later narrowed: only tokens that look fake (they name themselves "fake", "test", "example" and the like, decode to such a name, or are too regular to be random) are skipped, so a random-looking token committed to a test file still marks the session sensitive.
 
+### F17. `onFailure: "block"` blocks a timed-out or crashed hook — **confirmed live** (Claude Code 2.1.333, `claude -p`, 2026-12-14)
+- A PreToolUse hook `sleep 20` with `timeout: 2` and `"onFailure": "block"`: the Bash call did not run (its output file was never created). The same hook without `onFailure`: the call ran.
+- A PreToolUse hook that exits 1 (a crash, not the "block" exit code 2), with `"onFailure": "block"`: the call did not run. Without it: the call ran.
+- So `strict` and `on-failure closed` fail closed as documented (THREAT_MODEL W4). The default (no `onFailure`) fails open, as F2 says.
+
+### F18. `ConfigChange` payload, and what fires it — **confirmed live** (same run)
+- Fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `prompt_id`, `scratchpad_dir`, `source`, `file_path`. No `permission_mode`, and **no content**: the hook must read the file itself.
+- `source` values seen: `project_settings` (`.claude/settings.json`), `local_settings` (`.claude/settings.local.json`), and `skills` (a change under `~/.claude/skills`). So it fires for project and local settings edits made by another process during the session, and for skill files too.
+- Claude Code itself refuses an agent's Bash write to `.claude/settings.local.json` in `-p` mode even with `--allowedTools Bash` ("Claude needs permission to write"). provguard's self-protection stays the layer that also covers other agents and approved prompts.
+
+### F19. Headless `claude -p` runs every hook — **confirmed live** (same run)
+- With project-level provguard hooks: SessionStart, UserPromptSubmit, PreToolUse and PostToolUse all ran (one audit line each, 33 in total for 15 Bash calls and 1 Write). The Write of `{"disableAllHooks": true}` to `.claude/settings.json` was denied with `self_protect_settings`, and the model reported provguard's message.
+- Pitfall for scripts: `--allowedTools` takes several values, so a prompt placed after it is read as a tool name and the run stops. Put the prompt on stdin or before the option.
+
 ## Measurements
 
 ### M1. Hook latency, log-only (Windows 11, go1.27.4, 2026-11-16)
@@ -150,12 +164,25 @@ PowerShell pipes prepend a BOM. The parser rejected it, and the hook failed open
 - Process start alone: p50 14.4 ms, p95 17.0 ms. provguard's own work: about 2.4 ms.
 - **Decision:** no background daemon for v0.1. Process start dominates and varies with machine load (14–26 ms seen); a daemon would add complexity and a new attack surface (a long-running process to protect). Revisit if users report slowness.
 
+### M5. Latency inside a real Claude Code session (`claude -p`, Windows 11, 2026-12-14)
+provguard's own work per hook (`latency_us` in the audit log; process start not included), 33 hook calls:
+
+| Event | n | p50 | p95 |
+|---|---|---|---|
+| PreToolUse | 16 | 2.1 ms | 39.1 ms |
+| PostToolUse | 15 | 50.7 ms | 360.1 ms |
+| SessionStart | 1 | 79.1 ms | — |
+| UserPromptSubmit | 1 | 80.4 ms | — |
+
+PreToolUse, the call the user waits on before a tool runs, stays near M4. PostToolUse is the slow one: it labels output and scans instruction files in the folders a call touched (W2). Its p95 is worth profiling before the next release.
+
 ## Open — live tests still to run
 - [x] F3: project `disableAllHooks: true` against user-level provguard hooks.
 - [x] F5: canary phrase in `additionalContext` reaches the model.
 - [x] Record real payloads for Bash, PowerShell, Read, Write, Edit, WebFetch, one MCP tool (F7).
 - [ ] F3 follow-up: does the workspace trust dialog show `disableAllHooks` or repo hooks when a repo is first opened?
-- [ ] Headless `claude -p` runs (blocked: CLI login expired on this machine).
-- [ ] `onFailure: "block"` in strict: does a killed or timed-out hook really block the call?
-- [ ] `ConfigChange`: payload fields, and whether it fires for project settings edits.
-- [x] Hook latency p50/p95 over 100 calls (M1). Repeat inside a real Claude Code session.
+- [x] Headless `claude -p` runs (F19).
+- [x] `onFailure: "block"` in strict: does a killed or timed-out hook really block the call? Yes (F17).
+- [x] `ConfigChange`: payload fields, and whether it fires for project settings edits. Yes (F18).
+- [x] Hook latency p50/p95 over 100 calls (M1), and inside a real Claude Code session (M5).
+- [ ] The trust-state notice to the agent (`additionalContext`) in the desktop app (needs the app, by hand).

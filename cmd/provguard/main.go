@@ -44,8 +44,9 @@ When something was blocked:
 
 More:
   provguard check "<command>"       what provguard would do with a command (--untrusted, --secrets)
-  provguard pkg npm|pypi|cargo <name>...
+  provguard pkg npm|pypi|cargo|go|gem <name>...
                                     does a package exist, and how new is it (asks the registry)
+  provguard mcp                     the package check as an MCP tool (claude mcp add provguard -- provguard mcp)
   provguard doctor [dir] [--json]   check the hooks; scan a repo before you open it
   provguard doctor --live           send a test call through each installed agent's hook
   provguard uninstall [--yes] [--now] [--keep-data]
@@ -101,6 +102,8 @@ func main() {
 		os.Exit(runSessions(os.Args[2:], os.Stdout))
 	case "pkg":
 		os.Exit(runPkg(os.Args[2:], os.Stdout, os.Stderr))
+	case "mcp":
+		os.Exit(runMCP(os.Stdin, os.Stdout))
 	case "bench":
 		os.Exit(runBench(os.Args[2:], os.Stdout))
 	case "check":
@@ -133,6 +136,12 @@ func main() {
 // missed check is what the lethal-trifecta rule exists to stop. Audit never
 // denies.
 func failClosedReason(cfg config.Config, home, session string) string {
+	// on_failure: closed asks for strict's behaviour in any profile. It can
+	// only add denials, never remove them, so no value here lets a call
+	// through that the profile would stop.
+	if cfg.FailClosed() {
+		return "and provguard is set to block calls it cannot check (on-failure closed)"
+	}
 	switch cfg.ProfileName() {
 	case config.Strict:
 		return "and the strict profile blocks calls it cannot check"

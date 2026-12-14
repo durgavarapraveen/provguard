@@ -15,6 +15,7 @@ const configUsage = `usage:
   provguard config                              show the settings
   provguard config mode audit|balanced|strict   how much provguard stops
   provguard config on-block deny|ask            balanced: block a leak, or ask you
+  provguard config on-failure closed|default    block a call whose check crashed or timed out
   provguard config package-check on|off         look up installed package names on npm, PyPI, crates.io
   provguard config trust-owner NAME [--remove]  repos owned by NAME count as yours
   provguard config allow-host HOST [--remove]   never block data sent to HOST
@@ -114,6 +115,24 @@ func changeConfig(home string, args []string) (string, error) {
 				msg += " (This applies in balanced mode; the mode is " + c.ProfileName() + ".)"
 			}
 			return nil
+		case "on-failure":
+			if remove {
+				return errUsage
+			}
+			if err := c.SetFailureMode(value); err != nil {
+				return err
+			}
+			if c.FailClosed() {
+				msg = "A call whose check crashes or times out is now blocked."
+				if c.OnFailure == "" {
+					msg += " (The " + c.ProfileName() + " profile already does this.)"
+				} else {
+					msg += " Run provguard install to put the setting on the hook as well."
+				}
+			} else {
+				msg = "A call whose check crashes or times out follows the " + c.ProfileName() + " profile: it runs, unless the session has read both untrusted content and secrets."
+			}
+			return nil
 		case "package-check":
 			switch {
 			case remove:
@@ -171,6 +190,10 @@ func showConfig(home string, w, stderr io.Writer) int {
 	rows := [][2]string{
 		{"mode", p + "  (" + config.Describe(p) + ")"},
 		{"on-block", onBlock + "  (balanced mode only)"},
+		{"on-failure", map[bool]string{
+			true:  "closed  (a call whose check crashes or times out is blocked)",
+			false: "default  (such a call runs, unless the session read untrusted content and secrets)",
+		}[c.FailClosed()]},
 		{"package-check", map[bool]string{true: "on  (package names are looked up on their registry)", false: "off  (package names are not looked up)"}[c.PackageCheck]},
 		{"trust-owner", list(c.TrustedRepoOwners, "none: every repo you did not write counts as untrusted")},
 		{"allow-host", list(c.AllowedHosts, "none: sending data out is checked for every host")},
