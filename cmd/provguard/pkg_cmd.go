@@ -12,9 +12,10 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/registry"
 )
 
-const pkgUsage = `usage: provguard pkg npm|pypi|cargo <name>...
+const pkgUsage = `usage: provguard pkg npm|pypi|cargo|go|gem <name>...
   Asks the registry whether each package exists and when it was first
-  published. Names like "left-pad@1.3", "requests==2.31" and "serde@1" work.
+  published. Names like "left-pad@1.3", "requests==2.31", "serde@1",
+  "github.com/user/tool@latest" and "rails" work.
   Exit code: 0 all fine, 1 a name is unknown or new, 2 bad usage, 3 the
   registry did not answer.
 `
@@ -29,6 +30,7 @@ func runPkg(args []string, stdout, stderr io.Writer) int {
 	eco, ok := map[string]registry.Eco{
 		"npm": registry.NPM, "pypi": registry.PyPI, "pip": registry.PyPI,
 		"cargo": registry.Crates, "crates": registry.Crates,
+		"go": registry.Go, "gem": registry.Gems, "gems": registry.Gems, "rubygems": registry.Gems,
 	}[args[0]]
 	if !ok {
 		fmt.Fprint(stderr, pkgUsage)

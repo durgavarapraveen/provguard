@@ -11,8 +11,8 @@ type Pkg struct {
 }
 
 // ToolEco maps an install tool (from a "package_install:<tool>" or
-// "run_remote_package:<tool>" sink) to its ecosystem. ok is false for tools
-// this package cannot check (go, gem).
+// "run_remote_package:<tool>" sink) to its ecosystem. ok is false for a tool
+// with no registry this package can ask.
 func ToolEco(tool string) (Eco, bool) {
 	switch tool {
 	case "npm", "pnpm", "yarn", "bun", "npx", "bunx":
@@ -21,6 +21,10 @@ func ToolEco(tool string) (Eco, bool) {
 		return PyPI, true
 	case "cargo":
 		return Crates, true
+	case "go":
+		return Go, true
+	case "gem":
+		return Gems, true
 	}
 	return "", false
 }
@@ -41,6 +45,10 @@ func Parse(eco Eco, spec string) (Pkg, bool) {
 		name = pypiName(s)
 	case Crates:
 		name = crateName(s)
+	case Go:
+		name = goModule(s)
+	case Gems:
+		name = gemName(s)
 	}
 	if name == "" {
 		return Pkg{}, false
@@ -164,4 +172,36 @@ func validChars(s, extra string) bool {
 
 func isAlnum(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+}
+
+// goModule turns a `go install` argument into a module path. The version
+// suffix (@latest, @v1.2.3) is cut off, and a path with fewer than two
+// elements, or no dot in the first one, is not a module from a proxy
+// (a standard library command, a local ./... pattern).
+func goModule(s string) string {
+	path, _, _ := strings.Cut(s, "@")
+	path = strings.TrimSuffix(strings.TrimSuffix(path, "/..."), "/")
+	if path == "" || strings.HasPrefix(path, ".") || strings.HasPrefix(path, "/") {
+		return ""
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 || !strings.Contains(parts[0], ".") {
+		return "" // not host/owner/...: cmd/go, an alias, a pattern
+	}
+	for _, p := range parts {
+		if p == "" || !validChars(p, "-_.~") {
+			return ""
+		}
+	}
+	return path // the proxy is case-sensitive: keep the case
+}
+
+// gemName turns a `gem install` argument into a gem name. A gem name allows
+// letters, digits, dashes, underscores and dots.
+func gemName(s string) string {
+	name, _, _ := strings.Cut(s, ":") // gem install rails:7.0.0
+	if name == "" || !isAlnum(rune(name[0])) || !validChars(name, "-_.") {
+		return ""
+	}
+	return name
 }

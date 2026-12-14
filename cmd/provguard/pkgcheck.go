@@ -81,6 +81,7 @@ var registryEnv = map[registry.Eco][]string{
 	registry.NPM:    {"NPM_CONFIG_REGISTRY", "npm_config_registry", "YARN_NPM_REGISTRY_SERVER"},
 	registry.PyPI:   {"PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_INDEX", "UV_DEFAULT_INDEX", "POETRY_REPOSITORIES"},
 	registry.Crates: {"CARGO_REGISTRIES_DEFAULT", "CARGO_REGISTRY_DEFAULT"},
+	registry.Go:     {"GOPROXY", "GOPRIVATE", "GONOPROXY"},
 }
 
 // registryFiles: config files, and the text in them, that set up another
@@ -89,6 +90,9 @@ var registryFiles = map[registry.Eco][]struct{ name, marker string }{
 	registry.NPM:    {{".yarnrc.yml", "npmRegistryServer"}, {".yarnrc.yml", "npmScopes"}, {".yarnrc", "registry "}, {"bunfig.toml", "registry"}},
 	registry.PyPI:   {{"pip.conf", "index-url"}, {"pip.ini", "index-url"}, {"uv.toml", "index"}, {"pyproject.toml", "[[tool.uv.index]]"}, {"pyproject.toml", "[[tool.poetry.source]]"}, {"poetry.toml", "repositories"}},
 	registry.Crates: {{filepath.Join(".cargo", "config.toml"), "[registries"}, {filepath.Join(".cargo", "config.toml"), "replace-with"}, {filepath.Join(".cargo", "config"), "replace-with"}},
+	// `go env -w` writes to <config dir>/go/env.
+	registry.Go:   {{filepath.Join("go", "env"), "GOPROXY="}, {filepath.Join("go", "env"), "GOPRIVATE="}, {filepath.Join("go", "env"), "GONOPROXY="}},
+	registry.Gems: {{".gemrc", ":sources:"}},
 }
 
 // customRegistry: the user installs from a private registry or mirror, so
@@ -111,6 +115,9 @@ func customRegistry(eco registry.Eco, cwd string) bool {
 	}
 	if h, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, h, filepath.Join(h, ".config", "pip"), filepath.Join(h, ".pip"), filepath.Join(h, ".config", "uv"))
+	}
+	if cd, err := os.UserConfigDir(); err == nil && eco == registry.Go {
+		dirs = append(dirs, cd)
 	}
 	if runtime.GOOS == "windows" {
 		if a := os.Getenv("APPDATA"); a != "" {
@@ -158,7 +165,11 @@ func npmrcCustom(b []byte) bool {
 func publicRegistry(u string) bool {
 	u = strings.ToLower(strings.Trim(strings.TrimSpace(u), `"'/`))
 	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
-	return u == "registry.npmjs.org" || u == "registry.yarnpkg.com" || u == "pypi.org/simple" || u == "crates.io"
+	if i := strings.IndexAny(u, ",|"); i >= 0 {
+		u = strings.TrimRight(u[:i], "/") // GOPROXY: the first proxy is asked first
+	}
+	return u == "registry.npmjs.org" || u == "registry.yarnpkg.com" || u == "pypi.org/simple" || u == "crates.io" ||
+		u == "proxy.golang.org" || u == "direct"
 }
 
 // registryBase replaces the public registries' addresses. Only the

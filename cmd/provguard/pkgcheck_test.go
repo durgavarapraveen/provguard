@@ -78,6 +78,26 @@ func TestCustomRegistry(t *testing.T) {
 	if !customRegistry(registry.PyPI, t.TempDir()) {
 		t.Error("PIP_INDEX_URL: want true")
 	}
+	if customRegistryIn(registry.Go, dirs) || customRegistryIn(registry.Gems, dirs) {
+		t.Error("go, gems with no config: want false")
+	}
+	write(".gemrc", "---\n:sources:\n- https://gems.corp.test/\n")
+	if !customRegistryIn(registry.Gems, dirs) {
+		t.Error(".gemrc sources: want true")
+	}
+	write("go/env", "GOPRIVATE=corp.test\n")
+	if !customRegistryIn(registry.Go, dirs) {
+		t.Error("go env GOPRIVATE: want true")
+	}
+	t.Setenv("GOPRIVATE", "")
+	t.Setenv("GONOPROXY", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // no go/env file (Linux)
+	for v, want := range map[string]bool{"https://proxy.golang.org,direct": false, "direct": false, "https://goproxy.corp.test|https://proxy.golang.org": true} {
+		t.Setenv("GOPROXY", v)
+		if got := customRegistry(registry.Go, t.TempDir()); got != want {
+			t.Errorf("GOPROXY=%s: got %v", v, got)
+		}
+	}
 }
 
 func TestLocalBin(t *testing.T) {

@@ -45,6 +45,17 @@ func TestParse(t *testing.T) {
 		{Crates, "Serde@1.0", "serde"},
 		{Crates, "1bad", ""},
 		{Crates, "https://x.test/r", ""},
+		{Go, "github.com/BurntSushi/toml@latest", "github.com/BurntSushi/toml"},
+		{Go, "golang.org/x/tools/cmd/goimports@v0.20.0", "golang.org/x/tools/cmd/goimports"},
+		{Go, "example.com/x/...", "example.com/x"},
+		{Go, "cmd/compile", ""},
+		{Go, "./cmd/tool", ""},
+		{Go, "./...", ""},
+		{Go, "tool", ""},
+		{Gems, "rails", "rails"},
+		{Gems, "rails:7.0.0", "rails"},
+		{Gems, "_bad", ""},
+		{Gems, "x.gem/../y", ""},
 	}
 	for _, c := range cases {
 		p, ok := Parse(c.eco, c.spec)
@@ -55,7 +66,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestToolEco(t *testing.T) {
-	for tool, want := range map[string]Eco{"npx": NPM, "pnpm": NPM, "uv": PyPI, "pip3": PyPI, "cargo": Crates, "go": "", "gem": ""} {
+	for tool, want := range map[string]Eco{"npx": NPM, "pnpm": NPM, "uv": PyPI, "pip3": PyPI, "cargo": Crates, "go": Go, "gem": Gems, "mvn": "", "nuget": ""} {
 		if got, ok := ToolEco(tool); got != want || ok != (want != "") {
 			t.Errorf("ToolEco(%q) = %q, %v", tool, got, ok)
 		}
@@ -85,6 +96,20 @@ func fakeRegistry(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			w.Write([]byte(`{"crate":{"created_at":"2014-12-05T20:20:39.487502+00:00","downloads":500000000}}`))
 		case "/downloads/point/last-week/@scope%2Fnewpkg":
 			w.Write([]byte(`{"downloads":12,"package":"@scope/newpkg"}`))
+		case "/golang.org/x/tools/@v/list":
+			w.Write([]byte("v0.1.0\nv0.2.0\n"))
+		case "/golang.org/x/tools/@v/v0.1.0.info":
+			w.Write([]byte(`{"Version":"v0.1.0","Time":"2019-01-02T00:00:00Z"}`))
+		case "/golang.org/x/tools/@v/v0.2.0.info":
+			w.Write([]byte(`{"Version":"v0.2.0","Time":"2020-01-02T00:00:00Z"}`))
+		case "/github.com/!burnt!sushi/toml/@v/list":
+			w.Write([]byte(strings.Repeat("v1.0.0\n", goVersionInfoMax+1)))
+		case "/example.com/gone/@v/list":
+			w.WriteHeader(http.StatusGone)
+		case "/api/v1/versions/rails.json":
+			w.Write([]byte(`[{"created_at":"2009-07-25T18:00:00Z","downloads_count":100},{"created_at":"2004-07-24T18:00:00Z","downloads_count":5}]`))
+		case "/api/packages/requests/recent":
+			w.Write([]byte(`{"data":{"last_day":1,"last_month":3,"last_week":2}}`))
 		case "/down":
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
@@ -98,7 +123,7 @@ func fakeRegistry(t *testing.T) (*httptest.Server, *atomic.Int32) {
 func client(srv *httptest.Server, dir string, now *time.Time) *Client {
 	return &Client{
 		HTTP: srv.Client(), Dir: dir, Now: func() time.Time { return *now },
-		Base: map[Eco]string{NPM: srv.URL, PyPI: srv.URL, Crates: srv.URL, NPMDownloads: srv.URL},
+		Base: map[Eco]string{NPM: srv.URL, PyPI: srv.URL, Crates: srv.URL, Go: srv.URL, Gems: srv.URL, NPMDownloads: srv.URL, PyPIDownloads: srv.URL},
 	}
 }
 
@@ -113,19 +138,39 @@ func TestLookup(t *testing.T) {
 		t.Errorf("npm: %+v, %v", got, err)
 	}
 	got, err = c.Lookup(ctx, PyPI, "requests")
-	if err != nil || !got.Found || got.Created.Year() != 2011 {
+	if err != nil || !got.Found || got.Created.Year() != 2011 || got.WeeklyDownloads != 2 {
 		t.Errorf("pypi: %+v, %v", got, err)
 	}
 	got, err = c.Lookup(ctx, Crates, "serde")
 	if err != nil || !got.Found || got.Created.Year() != 2014 || got.Downloads != 500000000 {
 		t.Errorf("crates: %+v, %v", got, err)
 	}
-	for _, eco := range []Eco{NPM, PyPI, Crates} {
-		if got, err := c.Lookup(ctx, eco, "made-up-name"); err != nil || got.Found {
+	// A package path below the module root finds the module.
+	got, err = c.Lookup(ctx, Go, "golang.org/x/tools/cmd/goimports")
+	if err != nil || !got.Found || got.Created.Year() != 2019 {
+		t.Errorf("go: %+v, %v", got, err)
+	}
+	got, err = c.Lookup(ctx, Go, "github.com/BurntSushi/toml")
+	if err != nil || !got.Found || !got.Created.IsZero() {
+		t.Errorf("go many versions: %+v, %v", got, err)
+	}
+	if got, err = c.Lookup(ctx, Go, "example.com/gone"); err != nil || got.Found {
+		t.Errorf("go gone: %+v, %v", got, err)
+	}
+	got, err = c.Lookup(ctx, Gems, "rails")
+	if err != nil || !got.Found || got.Created.Year() != 2004 || got.Downloads != 105 {
+		t.Errorf("gems: %+v, %v", got, err)
+	}
+	for _, eco := range []Eco{NPM, PyPI, Crates, Go, Gems} {
+		name := "made-up-name"
+		if eco == Go {
+			name = "example.com/made/up/name"
+		}
+		if got, err := c.Lookup(ctx, eco, name); err != nil || got.Found {
 			t.Errorf("%s missing: %+v, %v", eco, got, err)
 		}
 	}
-	if _, err := c.Lookup(ctx, "gem", "x"); err != ErrUnknownEco {
+	if _, err := c.Lookup(ctx, "composer", "x"); err != ErrUnknownEco {
 		t.Errorf("unknown eco: %v", err)
 	}
 }

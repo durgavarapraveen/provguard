@@ -18,7 +18,11 @@ var pkgNow = time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
 func fakePackages(asked *[]string) func(registry.Pkg, bool) (registry.Info, bool) {
 	return func(p registry.Pkg, remote bool) (registry.Info, bool) {
 		*asked = append(*asked, string(p.Eco)+":"+p.Name)
-		switch p.Name {
+		name := p.Name
+		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+			name = name[i+1:] // a Go module path ends with the name
+		}
+		switch name {
 		case "old-pkg", "esbuild", "requests", "serde":
 			return registry.Info{Found: true, Created: pkgNow.AddDate(-5, 0, 0), Checked: pkgNow}, true
 		case "busy-pkg":
@@ -63,7 +67,20 @@ func TestDependencyGate(t *testing.T) {
 		{`pip install reqeusts`, "lookalike_package", Ask, []string{"pypi:reqeusts"}}, // no answer: the name alone is enough to ask
 		{`npm install`, "", None, nil},
 		{`npm install ./local github:u/r`, "", None, nil},
-		{`go install example.com/x@latest`, "", None, nil},
+		// go and gem names are looked up too (#45).
+		{`go install example.com/old-pkg@latest`, "", None, []string{"go:example.com/old-pkg"}},
+		{`go install example.com/made-up@latest`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`gem install old-pkg`, "", None, []string{"gems:old-pkg"}},
+		{`gem install made-up`, "unknown_package", Deny, []string{"gems:made-up"}},
+		{`go install ./cmd/tool`, "", None, nil},  // a local path, not a module
+		{`go install cmd/compile`, "", None, nil}, // the standard library
+		{`go build ./...`, "", None, nil},
+		{`go install -ldflags "-s -w" example.com/made-up@latest`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`go run example.com/made-up@v1.0.0`, "unknown_package", Deny, []string{"go:example.com/made-up"}},
+		{`go run ./cmd/tool`, "", None, nil},
+		{`go run main.go`, "", None, nil},
+		{`gem install -v 1.0 old-pkg`, "", None, []string{"gems:old-pkg"}},
+		{`gem install --install-dir vendor made-up`, "unknown_package", Deny, []string{"gems:made-up"}},
 		{`echo npm install made-up`, "", None, nil},
 	}
 	for _, c := range cases {
