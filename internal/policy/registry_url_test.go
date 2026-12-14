@@ -51,9 +51,14 @@ func TestPublicRegistryURLIsNotASecret(t *testing.T) {
 	}
 }
 
+// fakeNPMToken is a random-looking npm token that was never issued. It is
+// joined from pieces so secret scanners (GitGuardian) do not report the
+// test file; provguard must still treat it as a real secret.
+var fakeNPMToken = "npm_" + "7Fk2mQ1xZv9p" + "LsTd4Rb8" + "NcWe3Yg6Hj5A"
+
 // The real credential in an .npmrc still blocks the push that carries it.
 func TestNpmrcAuthTokenStillBlocksPush(t *testing.T) {
-	const token = "npm_7Fk2mQ1xZv9pLsTd4Rb8NcWe3Yg6Hj5A"
+	token := fakeNPMToken
 	s := fingerprintsOf("registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=" + token + "\n")
 	if r := pushOf(s, "+++ b/.npmrc\n+//registry.npmjs.org/:_authToken="+token+"\n"); r.Rule != "secret_in_push" {
 		t.Fatalf("pushing the .npmrc token was not blocked: %+v", r)
@@ -84,11 +89,11 @@ func TestContentHashIsNotASecret(t *testing.T) {
 // With several secret reads the message must not name one of them as the
 // match: provguard keeps fingerprints, not values, so it cannot know which.
 func TestSecretSourceNotMisattributed(t *testing.T) {
-	s := fingerprintsOf("//registry.npmjs.org/:_authToken=npm_7Fk2mQ1xZv9pLsTd4Rb8NcWe3Yg6Hj5A\n")
+	s := fingerprintsOf("//registry.npmjs.org/:_authToken="+fakeNPMToken+"\n")
 	s.SensitiveSources = append(s.SensitiveSources,
 		store.Source{Tool: "Read", Reason: "file:.env"},
 		store.Source{Tool: "Bash", Reason: "shell_secret:aws"})
-	r := pushOf(s, "+++ b/x\n+npm_7Fk2mQ1xZv9pLsTd4Rb8NcWe3Yg6Hj5A\n")
+	r := pushOf(s, "+++ b/x\n+"+fakeNPMToken+"\n")
 	if r.Rule != "secret_in_push" {
 		t.Fatalf("token push not blocked: %+v", r)
 	}
