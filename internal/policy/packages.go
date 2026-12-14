@@ -28,7 +28,7 @@ func unverifiedPackage(in Input) (Result, bool) {
 	var ask Result
 	for _, x := range filter(in.Sinks, shell.ExecRemote) {
 		kind, tool, ok := strings.Cut(x.Detail, ":")
-		if !ok || kind != "package_install" && kind != "run_remote_package" {
+		if !ok || kind != "package_install" && kind != "run_remote_package" && kind+":" != ManifestAdd {
 			continue
 		}
 		eco, ok := registry.ToolEco(tool)
@@ -90,6 +90,10 @@ func ecoName(e registry.Eco) string {
 		return "npm"
 	case registry.PyPI:
 		return "PyPI"
+	case registry.Go:
+		return "the Go module proxy"
+	case registry.Gems:
+		return "RubyGems"
 	}
 	return "crates.io"
 }

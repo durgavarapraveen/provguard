@@ -3,11 +3,14 @@ package policy
 import (
 	"encoding/json"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/event"
+	"github.com/durgavarapraveen/provguard/internal/registry"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 )
 
@@ -36,10 +39,14 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 		}
 		return []shell.Sink{{Class: shell.Egress, Detail: detail, Target: raw}}, raw
 
-	case e.ToolName == "Write" || e.ToolName == "Edit" || e.ToolName == "NotebookEdit":
+	case e.ToolName == "Write" || e.ToolName == "Edit" || e.ToolName == "MultiEdit" || e.ToolName == "NotebookEdit":
 		p, _ := e.ToolInput["file_path"].(string)
 		if p == "" {
 			p, _ = e.ToolInput["notebook_path"].(string)
+		}
+		if s, ok := manifestSink(e, p); ok {
+			// Only the added names are matched against secrets.
+			return []shell.Sink{s}, s.Target
 		}
 		where := shell.PersistPath(p)
 		if where == "" {
@@ -90,4 +97,73 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 		return []shell.Sink{{Class: shell.Egress, Detail: "mcp_write:" + server, Target: tool}}, string(b)
 	}
 	return nil, ""
+}
+
+// manifestSink: a Write or Edit of a manifest file (package.json,
+// requirements.txt, pyproject.toml, Cargo.toml, go.mod, Gemfile) that adds
+// registry dependencies. The next install fetches them, so they get the
+// same checks as `npm install <name>`: the dependency gate, and rule 4 in
+// an untrusted session. The file after the edit is rebuilt from the file on
+// disk, so a fragment of new_string is read in its section.
+func manifestSink(e event.Event, p string) (shell.Sink, bool) {
+	tool, ok := registry.ManifestTool(p)
+	if !ok {
+		return shell.Sink{}, false
+	}
+	full := p
+	if !filepath.IsAbs(full) && e.Cwd != "" {
+		full = filepath.Join(e.Cwd, full)
+	}
+	// Only a regular file is read: a manifest name that links elsewhere
+	// (requirements.txt → a key file) must not turn that file's content
+	// into registry lookups.
+	var old string
+	if fi, err := os.Lstat(full); err == nil && fi.Mode().IsRegular() && fi.Size() <= maxManifest {
+		if b, err := os.ReadFile(full); err == nil {
+			old = string(b)
+		}
+	}
+	next := old
+	switch e.ToolName {
+	case "Write":
+		next, _ = e.ToolInput["content"].(string)
+	case "Edit":
+		next = applyEdit(next, e.ToolInput)
+	case "MultiEdit":
+		edits, _ := e.ToolInput["edits"].([]any)
+		for _, x := range edits {
+			if m, ok := x.(map[string]any); ok {
+				next = applyEdit(next, m)
+			}
+		}
+	default:
+		return shell.Sink{}, false
+	}
+	added := registry.AddedDeps(p, old, next)
+	if len(added) == 0 {
+		return shell.Sink{}, false
+	}
+	return shell.Sink{Class: shell.ExecRemote, Detail: ManifestAdd + tool, Target: strings.Join(added, " ")}, true
+}
+
+// ManifestAdd prefixes the detail of a manifest edit's sink.
+const ManifestAdd = "manifest_add:"
+
+// maxManifest: a larger file is not read (old is then empty, so every
+// dependency in the new text counts as added).
+const maxManifest = 1 << 20
+
+// applyEdit applies one Edit's old_string → new_string. An old_string that
+// is not in the file (the edit will fail) leaves the text as it is, with
+// new_string appended, so its names are still checked.
+func applyEdit(text string, in map[string]any) string {
+	o, _ := in["old_string"].(string)
+	n, _ := in["new_string"].(string)
+	if o == "" || !strings.Contains(text, o) {
+		return text + "\n" + n
+	}
+	if all, _ := in["replace_all"].(bool); all {
+		return strings.ReplaceAll(text, o, n)
+	}
+	return strings.Replace(text, o, n, 1)
 }

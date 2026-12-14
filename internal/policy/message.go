@@ -76,6 +76,9 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 			switch sinks[0].Class {
 			case shell.ExecRemote:
 				what = "run code from the internet"
+				if strings.HasPrefix(sinks[0].Detail, ManifestAdd) {
+					what = "add a package to the project (" + sinks[0].Target + ")"
+				}
 			case shell.Opaque:
 				what = "run code provguard cannot read"
 			}
