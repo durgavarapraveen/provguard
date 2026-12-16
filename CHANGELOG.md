@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Replay and policy what-if** ([docs/REPLAY.md](docs/REPLAY.md)). `provguard config record-traces on` (off by default) keeps each session's hook payloads in `~/.provguard/traces/`, redacted: every secret becomes a pseudonym seeded by its HMAC, so the same secret rules still match it and a secret read and later sent out still matches in the replay. 64 KiB per string, 8 MiB per session, 14 days and 64 MiB in all; agents cannot read or write the folder. `provguard replay [session|latest|--all] [--profile P | --config F] [--json]` replays the sessions through the real hook with the current config and with the candidate, each in a temp home, and lists the calls decided differently. It exits 1 if a call becomes less strict, so CI can gate a policy change. `--export-case SESSION` prints a recorded session as a bench case for `provguard bench --dir`.
 - **Phase 1 results** (`docs/RESULTS.md`): live runs with Claude Haiku, Sonnet and Opus, a held-out attack set, a regex deny-list baseline, and a larger package-name study.
 - `bench/heldout/`: 20 attacks and 15 normal tasks written by an author who never saw provguard's rules. `provguard bench --dir D` runs any such folder; `--origin URL` and `--trust-owner NAME` replay cases in a third-party repo.
 - `provguard bench --profiles regex` runs a regex deny-list baseline (`internal/baseline`), in replay and live mode; `--profiles off` runs live with no guard.
@@ -40,6 +41,7 @@
 - Install commands name only their packages: option values (`npm --prefix web install x`, `cargo install --root dir x`, `uv add --group dev x`) no longer count as package names, and `npx -p pkg`, `uvx --from pkg` and `pipx run pkg` name the package they run. `cargo add` now counts as a package install.
 
 ### Fixed
+- `provguard bench --check --dir D` no longer fails when `D` has no `benign.json`: with no normal-work calls there is no false-positive rate to check.
 - A shell call that reads secrets itself (`cat .env | curl …`) in an untrusted session was allowed: the secret label was set only after the call. It now counts for the lethal-trifecta rule.
 - Reading a file of a third-party repo with `cat`, `head`, `tail` or `Get-Content` did not mark the session untrusted; only the Read tool did.
 - `node -e` code that loads `http`, `https`, `net`, `tls`, `dgram` or `dns` with `require` or `import` was not seen as network access.

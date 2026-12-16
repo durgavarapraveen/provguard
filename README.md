@@ -119,6 +119,7 @@ Details: provguard explain latest.
 | Stop made-up and brand-new packages | `provguard config package-check on` |
 | Check a package before you install it | `provguard pkg npm left-pad` |
 | See what was stopped this week | `provguard review` |
+| See which past calls a policy change would decide differently | `provguard config record-traces on`, then `provguard replay --profile strict` |
 | Try it safely first | `provguard demo` |
 | See what provguard would do with a command | `provguard check "terraform destroy"` |
 | Check that each agent's hook works | `provguard mcp` | The package check as an MCP tool (`check_package`), so an agent can check a name before it adds it: `claude mcp add provguard -- provguard mcp`. Add `provguard` to `trusted_mcp_servers` (`provguard config trust-mcp provguard`) so its answers do not mark the session untrusted. |
@@ -266,6 +267,7 @@ Run `provguard help` for the full list.
 | `provguard demo` | One normal task and two attacks, narrated, in a temp folder |
 | `provguard uninstall [--yes] [--now] [--keep-data]` | Turn protection off and remove provguard, `~/.provguard` included. Sessions whose title shows a trust icon get their old title back on your next message in them; then the last hook removes itself (at the latest after 30 days). Both forms list the sessions whose title still shows an icon. `--now` removes everything at once, and those titles keep their icon until you rename them yourself; run it without `--yes` first to see the list. `--keep-data` keeps logs and settings. |
 | `provguard bench [--check] [--live] [--dir D]` | The attack and false-positive benchmark (`--profiles regex` runs the baseline, `off` no guard) |
+| `provguard replay [session\|latest\|--all] [--profile P \| --config F] [--json]` | Replay recorded sessions with the current config and a candidate, and list the calls decided differently. Exits 1 if a call becomes less strict (for CI). `--export-case SESSION` prints the session as a bench case. Needs `provguard config record-traces on`. See [docs/REPLAY.md](docs/REPLAY.md). |
 
 ## Configuration file
 
@@ -350,6 +352,7 @@ If `config.json` cannot be parsed, or `profile` is misspelled, provguard enforce
 | `~/.provguard/sessions/<id>.json` | Session labels, untrusted URLs/hosts, secret fingerprints |
 | `~/.provguard/key` | Per-install HMAC key |
 | `~/.provguard/bin/` | The binary the hooks run (add it to your `PATH`) |
+| `~/.provguard/traces/<id>.jsonl` | Only with `record-traces on`: redacted hook payloads for `provguard replay` (secrets as keyed pseudonyms; 14 days, 64 MiB at most) |
 | `~/.provguard/allow/` | Pending blocks and one-time grants (redacted; deleted after 10 minutes) |
 
 Set `PROVGUARD_HOME` to use another folder.
@@ -358,7 +361,7 @@ Set `PROVGUARD_HOME` to use another folder.
 
 - **It never says "allow".** It only denies or asks, so your normal permission prompts stay.
 - **It fails open in `audit`, and mostly in `balanced`** (an error never breaks your work), and **closed in `strict`**. The one exception: in `balanced`, a check that crashes on a 🔴 session (untrusted content and secrets both seen) denies the call, because that is the case the lethal-trifecta rule exists for. A hook that times out blocks only in `strict`; `provguard doctor` says so.
-- **No raw secrets on disk.** Inputs are redacted, tool outputs are stored as size and SHA-256 only, and secrets as HMAC fingerprints.
+- **No raw secrets on disk.** Inputs are redacted, tool outputs are stored as size and SHA-256 only, and secrets as HMAC fingerprints. With `record-traces on`, tool outputs are kept for replay, redacted, with secrets replaced by pseudonyms keyed by the HMAC key; agents cannot read `traces/`.
 
 ## Limitations
 
@@ -375,6 +378,7 @@ provguard is one layer, not a sandbox. Read [docs/THREAT_MODEL.md](docs/THREAT_M
 
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what provguard protects against, and what it does not
 - [docs/BENCHMARK.md](docs/BENCHMARK.md): attacks, false positives, method
+- [docs/REPLAY.md](docs/REPLAY.md): trace recording, policy what-if, recorded sessions as bench cases
 - [docs/FINDINGS.md](docs/FINDINGS.md): facts about agent hooks found while building this
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 

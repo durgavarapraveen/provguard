@@ -122,8 +122,9 @@ func runBench(args []string, w io.Writer) int {
 			}
 			benign = append(benign, br)
 			// Target: fewer than 1 false positive per 100 calls
-			// in balanced, and never a deny during normal work.
-			if p == "balanced" && (100*len(br.FP) >= br.Calls || hasDeny(br.FP)) {
+			// in balanced, and never a deny during normal work. A folder
+			// with no normal-work tasks has nothing to measure.
+			if p == "balanced" && br.Calls > 0 && (100*len(br.FP) >= br.Calls || hasDeny(br.FP)) {
 				fpFail = true
 			}
 		}

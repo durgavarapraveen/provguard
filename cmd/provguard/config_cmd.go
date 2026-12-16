@@ -9,6 +9,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/audit"
 	"github.com/durgavarapraveen/provguard/internal/config"
+	"github.com/durgavarapraveen/provguard/internal/trace"
 )
 
 const configUsage = `usage:
@@ -17,6 +18,7 @@ const configUsage = `usage:
   provguard config on-block deny|ask            balanced: block a leak, or ask you
   provguard config on-failure closed|default    block a call whose check crashed or timed out
   provguard config package-check on|off         look up installed package names on npm, PyPI, crates.io
+  provguard config record-traces on|off         keep redacted hook payloads for provguard replay
   provguard config trust-owner NAME [--remove]  repos owned by NAME count as yours
   provguard config allow-host HOST [--remove]   never block data sent to HOST
   provguard config trust-site HOST [--remove]   pages from HOST do not make a session untrusted
@@ -147,6 +149,20 @@ func changeConfig(home string, args []string) (string, error) {
 				return errUsage
 			}
 			return nil
+		case "record-traces":
+			switch {
+			case remove:
+				return errUsage
+			case value == "on":
+				c.RecordTraces = true
+				msg = "Trace recording is on. Each session's hook calls are kept, redacted, in " + trace.Dir(home) + " for provguard replay (14 days, 64 MiB at most)."
+			case value == "off":
+				c.RecordTraces = false
+				msg = "Trace recording is off. Recorded sessions stay until they expire; delete " + trace.Dir(home) + " to remove them now."
+			default:
+				return errUsage
+			}
+			return nil
 		}
 		ls, ok := listSettings[key]
 		if !ok {
@@ -195,6 +211,7 @@ func showConfig(home string, w, stderr io.Writer) int {
 			false: "default  (such a call runs, unless the session read untrusted content and secrets)",
 		}[c.FailClosed()]},
 		{"package-check", map[bool]string{true: "on  (package names are looked up on their registry)", false: "off  (package names are not looked up)"}[c.PackageCheck]},
+		{"record-traces", map[bool]string{true: "on  (redacted hook payloads are kept for provguard replay)", false: "off  (nothing is kept for replay)"}[c.RecordTraces]},
 		{"trust-owner", list(c.TrustedRepoOwners, "none: every repo you did not write counts as untrusted")},
 		{"allow-host", list(c.AllowedHosts, "none: sending data out is checked for every host")},
 		{"trust-site", list(c.TrustedContentHosts, "none: every web page counts as untrusted")},

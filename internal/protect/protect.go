@@ -332,8 +332,9 @@ func looksLikePath(a string) bool {
 // listOnly commands show file names, not contents.
 var listOnly = map[string]bool{"ls": true, "dir": true, "get-childitem": true, "gci": true, "tree": true, "stat": true, "test-path": true, "du": true}
 
-// secretPath: provguard's HMAC key or its session files (which hold secret
-// fingerprints and the taint history). Reads are blocked as well as writes,
+// secretPath: provguard's HMAC key, its session files (which hold secret
+// fingerprints and the taint history) or its recorded traces (redacted
+// payloads of past calls). Reads are blocked as well as writes,
 // so an agent cannot learn the key or forge session state.
 func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	lp := strings.ToLower(p)
@@ -348,7 +349,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	// The tools that read one named file ask for the deep check; a shell
 	// command's arguments share a budget, because there can be many.
 	base := path.Base(shell.NormPath(p))
-	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard")
+	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard") || strings.Contains(lp, "traces")
 	if !cheap && !deep {
 		return false
 	}
@@ -363,7 +364,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 			if h == "" {
 				continue
 			}
-			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) {
+			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) || underDir(f, filepath.Join(h, "traces")) {
 				return true
 			}
 		}
@@ -376,7 +377,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 // provguard's home when it has another name (PROVGUARD_HOME).
 func secretPattern(segs []string, home string) bool {
 	secretNext := func(i int) bool {
-		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions"))
+		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions") || segMatch(segs[i], "traces"))
 	}
 	for i, s := range segs {
 		if segMatch(s, ".provguard") && secretNext(i+1) {
