@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Team control plane** (`docs/CONTROL_PLANE.md`). An admin signs a policy bundle with an ed25519 key (`provguard team keygen`, `provguard team sign`) and serves it with `provguard server` (stdlib HTTP, JSON files, read-only dashboard: decisions by rule, by machine, recent blocks, missing reports). A developer joins with `provguard team enroll <url> <token> <pubkey>`, which pins the admin key. Clients accept only newer, unexpired bundles signed with that key; a bundle in force stays in force after expiry. Team policy merges with local config so that local settings can only make it stricter. Sync runs in a background process at session start, at most every 10 minutes; hooks never wait on the network. Opt-in `provguard team upload on` sends rule, decision, tool, agent and time only, numbered so the server shows suppressed reports.
+- Self-protection blocks agents from `provguard team enroll|leave|upload|keygen|sign` and from reading or writing `~/.provguard/team/` (it holds the machine token).
 - **Phase 1 results** (`docs/RESULTS.md`): live runs with Claude Haiku, Sonnet and Opus, a held-out attack set, a regex deny-list baseline, and a larger package-name study.
 - `bench/heldout/`: 20 attacks and 15 normal tasks written by an author who never saw provguard's rules. `provguard bench --dir D` runs any such folder; `--origin URL` and `--trust-owner NAME` replay cases in a third-party repo.
 - `provguard bench --profiles regex` runs a regex deny-list baseline (`internal/baseline`), in replay and live mode; `--profiles off` runs live with no guard.

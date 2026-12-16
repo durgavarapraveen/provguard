@@ -56,4 +56,5 @@ Someone who controls content that the agent reads, but not the user, the agent b
 
 - provguard's hooks are installed at user scope, and the binary lives in `~/.provguard/bin/`. Both are protected from agent writes.
 - Configuration is written by the user only.
+- Team policy, when the user enrolls, is signed with an admin key that the client pins at enrollment, and can only make local configuration stricter. Its threat model: [CONTROL_PLANE.md](CONTROL_PLANE.md).
 - Decisions are deterministic and logged with their reason in `~/.provguard/audit/`.

@@ -332,8 +332,8 @@ func looksLikePath(a string) bool {
 // listOnly commands show file names, not contents.
 var listOnly = map[string]bool{"ls": true, "dir": true, "get-childitem": true, "gci": true, "tree": true, "stat": true, "test-path": true, "du": true}
 
-// secretPath: provguard's HMAC key or its session files (which hold secret
-// fingerprints and the taint history). Reads are blocked as well as writes,
+// secretPath: provguard's HMAC key, its session files (which hold secret
+// fingerprints and the taint history) or its team folder (the machine token). Reads are blocked as well as writes,
 // so an agent cannot learn the key or forge session state.
 func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	lp := strings.ToLower(p)
@@ -348,7 +348,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	// The tools that read one named file ask for the deep check; a shell
 	// command's arguments share a budget, because there can be many.
 	base := path.Base(shell.NormPath(p))
-	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard")
+	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "enrollment") || strings.Contains(lp, "provguard")
 	if !cheap && !deep {
 		return false
 	}
@@ -363,7 +363,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 			if h == "" {
 				continue
 			}
-			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) {
+			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) || underDir(f, filepath.Join(h, "team")) {
 				return true
 			}
 		}
@@ -376,7 +376,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 // provguard's home when it has another name (PROVGUARD_HOME).
 func secretPattern(segs []string, home string) bool {
 	secretNext := func(i int) bool {
-		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions"))
+		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions") || segMatch(segs[i], "team"))
 	}
 	for i, s := range segs {
 		if segMatch(s, ".provguard") && secretNext(i+1) {
@@ -708,6 +708,7 @@ var protectedText = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	// A quoted subcommand or setting counts too
 	// (`provguard config 'mode' audit` in a script).
 	`provguard(?:\.exe)?['"]?\s+['"]?(?:uninstall|init|reset|allow)\b`,
+	`provguard(?:\.exe)?['"]?\s+['"]?team['"]?\s+['"]?(?:enroll|leave|upload|keygen|sign)\b`,
 	`provguard(?:\.exe)?['"]?\s+['"]?config['"]?\s+['"]?[a-z-]`, // config with a setting changes it
 }, "|"))
 
@@ -897,6 +898,16 @@ func checkSelfCommands(an *shell.Analysis) Verdict {
 				switch sub := strings.ToLower(strings.Trim(a, `'",`)); sub {
 				case "init", "uninstall", "reset", "allow":
 					return deny("self_protect_install", "blocked an agent from running provguard "+sub)
+				case "team":
+					// status and sync cannot loosen anything; enroll, leave,
+					// upload (and the admin's keygen, sign) are the user's call.
+					next := ""
+					if i+1 < len(args) {
+						next = strings.ToLower(strings.Trim(args[i+1], `'",`))
+					}
+					if next != "status" && next != "sync" && next != "help" {
+						return deny("self_protect_install", "blocked an agent from changing provguard's team settings (provguard team "+next+")")
+					}
 				case "config":
 					// Reading the settings is fine; changing them is the user's call.
 					if i+1 < len(args) {
