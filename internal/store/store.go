@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -347,6 +348,28 @@ func Lock(name string) (func(), error) { return lock(name) }
 // lock creates name exclusively. It waits up to lockWait and breaks locks
 // older than lockStale (a hook that crashed while holding it).
 func lock(name string) (func(), error) {
+	// Callers in one process (the MCP proxy's two pumps, tests) queue on
+	// a mutex first: sync.Mutex hands over fairly under contention, while
+	// the file lock below is a spin-wait that can starve one caller past
+	// lockWait. The file lock then only arbitrates between processes.
+	mu := procLock(name)
+	mu.Lock()
+	unlock, err := fileLock(name)
+	if err != nil {
+		mu.Unlock()
+		return nil, err
+	}
+	return func() { unlock(); mu.Unlock() }, nil
+}
+
+var procLocks sync.Map // lock file name -> *sync.Mutex
+
+func procLock(name string) *sync.Mutex {
+	m, _ := procLocks.LoadOrStore(name, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+func fileLock(name string) (func(), error) {
 	deadline := time.Now().Add(lockWait)
 	delay := time.Millisecond
 	for {

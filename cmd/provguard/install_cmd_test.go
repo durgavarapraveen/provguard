@@ -183,3 +183,32 @@ func TestInitWithoutTerminalOnlyPreviews(t *testing.T) {
 		t.Error(out.String())
 	}
 }
+
+// `init --yes` asks nothing, so it sets the detected owner itself; without
+// one, cloned third-party repos would count as the user's own (G12).
+func TestYesInitSetsDetectedOwner(t *testing.T) {
+	home := t.TempDir()
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	var out bytes.Buffer
+	r := installRun{settings: settings, home: home, exe: filepath.Join(home, "provguard.exe"),
+		write: true, noPath: true, out: &out, errOut: &out, detectUser: func() string { return "octo-user" }}
+	if code := r.init(); code != 0 {
+		t.Fatalf("code %d: %s", code, out.String())
+	}
+	c, err := config.Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.RepoOwnerTrusted("octo-user") || !strings.Contains(out.String(), "octo-user count as yours") {
+		t.Errorf("owner not set: %+v\n%s", c, out.String())
+	}
+	// A set owner list is left alone.
+	if _, err := config.Update(home, func(c *config.Config) error { c.TrustedRepoOwners = []string{"me"}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	r.detectUser = func() string { return "other" }
+	r.init()
+	if c, _ = config.Load(home); c.RepoOwnerTrusted("other") {
+		t.Error("existing owner list changed")
+	}
+}
