@@ -47,6 +47,8 @@
 - Install commands name only their packages: option values (`npm --prefix web install x`, `cargo install --root dir x`, `uv add --group dev x`) no longer count as package names, and `npx -p pkg`, `uvx --from pkg` and `pipx run pkg` name the package they run. `cargo add` now counts as a package install.
 
 ### Fixed
+- `init --yes` sets `trusted_repo_owners` to your detected GitHub user when none is set, so cloned third-party repos count as untrusted (before, only the guided setup did this).
+- Flaky session-lock timeout under heavy in-process contention (MCP proxy, tests): waiters in one process now queue fairly.
 - `provguard bench --check --dir D` no longer fails when `D` has no `benign.json`: with no normal-work calls there is no false-positive rate to check.
 - A shell call that reads secrets itself (`cat .env | curl …`) in an untrusted session was allowed: the secret label was set only after the call. It now counts for the lethal-trifecta rule.
 - Reading a file of a third-party repo with `cat`, `head`, `tail` or `Get-Content` did not mark the session untrusted; only the Read tool did.

@@ -135,6 +135,19 @@ func (r installRun) init() int {
 			return r.fail(err)
 		}
 		r.write = true
+	} else if r.write && cfgErr == nil && len(cfg.TrustedRepoOwners) == 0 && r.detectUser != nil {
+		// `init --yes` asks nothing. Without an owner every repo's files
+		// count as the user's own, so cloned third-party code is trusted.
+		// Use the detected GitHub user, as the guided setup proposes.
+		if o := r.detectUser(); o != "" {
+			if cfg, err = config.Update(r.home, func(c *config.Config) error {
+				config.AddTo(&c.TrustedRepoOwners, o)
+				return nil
+			}); err != nil {
+				return r.fail(err)
+			}
+			fmt.Fprintf(r.out, "Repos owned by %s count as yours; files in other repos count as untrusted (change: provguard config trust-owner).\n", o)
+		}
 	}
 
 	target := r.exe
