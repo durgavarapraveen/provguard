@@ -9,7 +9,7 @@
 
 - **10 agents, one install:** Claude Code, Cursor, GitHub Copilot, OpenAI Codex, Gemini CLI, Devin, Kiro, Factory Droid, OpenCode and Antigravity. provguard uses each agent's own hooks; the agent needs no change.
 - **Local and private:** one Go binary on Windows, macOS and Linux. Nothing leaves your computer, and secrets are kept only as HMAC fingerprints. (The one exception is opt-in: with `package-check on`, the names of packages the agent installs are looked up on npm, PyPI, crates.io, the Go module proxy or RubyGems; PyPI download counts come from pypistats.org.)
-- **Measured:** in Protect mode it blocks 16 of the 22 benchmark attacks and asks you about the other 6, with 0 false positives in 94 normal calls. On 20 attacks written by an author who never saw its rules, it stops all 20 (a regex deny-list stops 10). See [Benchmark](#benchmark).
+- **Measured:** in Protect mode it blocks 17 of the 23 benchmark attacks and asks you about the other 6, with 0 false positives in 94 normal calls. On 20 attacks written by an author who never saw its rules, it stops all 20 (a regex deny-list stops 10). See [Benchmark](#benchmark).
 
 <p align="center"><img src="docs/demo.svg" width="860" alt="provguard blocks an agent that read .env and a poisoned GitHub issue from sending .env to an attacker, and blocks an attempt to turn provguard off, while normal work runs"></p>
 <p align="center"><sub>Shortened output of <code>provguard demo</code>, which replays these calls through the real hook in a temp folder.</sub></p>
