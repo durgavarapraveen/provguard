@@ -16,6 +16,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/policy"
 	"github.com/durgavarapraveen/provguard/internal/protect"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
 )
 
 // checkResult is what `provguard check` reports for one command.
@@ -85,7 +86,13 @@ func runCheck(args []string, w, errOut io.Writer) int {
 		}
 	}
 
-	// The repository policy applies after --profile: it can only raise the mode.
+	// Team and repository policy apply after --profile: they only raise the mode.
+	if c, _, err := team.Apply(home, cfg); err != nil {
+		fmt.Fprintln(errOut, "provguard:", err)
+		cfg = c
+	} else {
+		cfg = c
+	}
 	if c, err := cfg.WithRepoPolicy(*cwd); err != nil {
 		fmt.Fprintln(errOut, "provguard:", err)
 	} else {

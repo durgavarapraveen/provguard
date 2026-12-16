@@ -283,6 +283,9 @@ Run `provguard help` for the full list.
 | `provguard doctor [dir] [--json]` | Check hook integrity; scan a repo for settings that turn hooks off, repo hooks, `.mcp.json` servers and risky instruction files. Exits 1 on HIGH. |
 | `provguard demo` | One normal task and two attacks, narrated, in a temp folder |
 | `provguard uninstall [--yes] [--now] [--keep-data]` | Turn protection off and remove provguard, `~/.provguard` included. Sessions whose title shows a trust icon get their old title back on your next message in them; then the last hook removes itself (at the latest after 30 days). Both forms list the sessions whose title still shows an icon. `--now` removes everything at once, and those titles keep their icon until you rename them yourself; run it without `--yes` first to see the list. `--keep-data` keeps logs and settings. |
+| `provguard team status\|sync` | Team policy in force, its version and expiry; fetch the latest bundle now |
+| `provguard team enroll <url> <token> <pubkey>`, `team upload on\|off`, `team leave` | Join a team server, send redacted audit summaries, leave (yours only: agents are blocked) |
+| `provguard team keygen`, `team sign`, `provguard server ...` | For admins: key pair, signed policy bundles, the team server and dashboard |
 | `provguard bench [--check] [--live] [--dir D]` | The attack and false-positive benchmark (`--profiles regex` runs the baseline, `off` no guard) |
 | `provguard mcp` | The package check as an MCP tool (`check_package`), so an agent can check a name before it adds it: `claude mcp add provguard -- provguard mcp`. Add `provguard` to `trusted_mcp_servers` (`provguard config trust-mcp provguard`) so its answers do not mark the session untrusted. |
 | `provguard mcp-proxy --name N -- CMD...` | Run an MCP stdio server behind provguard, for hosts with no hooks (Claude Desktop chat). `wrap` / `unwrap` put every server in Claude Desktop's config behind it; `pins` lists pinned tools; `approve N [TOOL]` shows a changed tool again. See [MCP proxy](#mcp-proxy). |
@@ -358,6 +361,30 @@ Commit `.provguard/policy.json` to a repository to give everyone who works in it
 - **Agents cannot change or remove it:** self-protection covers every `.provguard` folder.
 - **`provguard doctor`** reports a repo's policy when it scans the repo.
 
+### Team policy from a server
+
+An admin signs one policy and hands it to many machines. Decisions stay on each machine; hooks never wait on the network.
+
+```sh
+# admin
+provguard team keygen                        # team-admin.key (keep it secret), team-admin.pub
+provguard team sign policy.json --key team-admin.key --team acme --days 30
+provguard server init --dir srv              # prints the dashboard token
+provguard server add-machine laptop-1 --dir srv   # prints the machine token
+provguard server publish bundle.json --dir srv
+provguard server run --dir srv --tls-cert cert.pem --tls-key key.pem --addr :8443
+
+# developer
+provguard team enroll https://pg.example.com:8443 <machine token> <public key>
+provguard team upload on                     # optional: rule, decision, tool, agent, time only
+```
+
+- **Signed and pinned.** The client pins the admin public key at enrollment. It accepts only bundles signed with it, newer than the one in force, and not expired. A bundle that is in force stays in force after it expires, so blocking the network does not remove team policy.
+- **Local config can only make it stricter.** The mode is a floor, self-protection is always on, lists of blocked things are added, and a team's trust lists cap yours. The exact rules: [docs/CONTROL_PLANE.md](docs/CONTROL_PLANE.md).
+- **Sync is in the background.** A session start runs `provguard team sync` in its own process at most every 10 minutes. A failed sync keeps the last good bundle.
+- **Private by default.** Nothing is sent until you enroll; audit summaries only after `team upload on`. They never hold commands, paths, prompts or file contents.
+- **The dashboard** (`/`, the dashboard token as the password) shows decisions by rule, machines with last contact and missing reports, and recent blocks.
+
 ### Advanced keys
 
 Edit the file by hand: `self_protect` (default `true`), `trust_sdk_mcp_servers` (default `true`), `session_title_icon` (default `true`), `audit_retention_days` (default 30; negative keeps logs forever).
@@ -372,6 +399,7 @@ If `config.json` cannot be parsed, or `profile` is misspelled, provguard enforce
 | `~/.provguard/key` | Per-install HMAC key |
 | `~/.provguard/bin/` | The binary the hooks run (add it to your `PATH`) |
 | `~/.provguard/allow/` | Pending blocks and one-time grants (redacted; deleted after 10 minutes) |
+| `~/.provguard/team/` | Team enrollment (machine token), the bundle in force, sync state. Agents cannot read or change it. |
 
 Set `PROVGUARD_HOME` to use another folder.
 
@@ -398,6 +426,7 @@ provguard is one layer, not a sandbox. Read [docs/THREAT_MODEL.md](docs/THREAT_M
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what provguard protects against, and what it does not
 - [docs/BENCHMARK.md](docs/BENCHMARK.md): attacks, false positives, method
 - [docs/PROVENANCE.md](docs/PROVENANCE.md): how labels follow data through files across sessions
+- [docs/CONTROL_PLANE.md](docs/CONTROL_PLANE.md): team server, signed policy bundles, merge rules, threat model
 - [docs/FINDINGS.md](docs/FINDINGS.md): facts about agent hooks found while building this
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 

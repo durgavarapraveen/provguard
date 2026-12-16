@@ -25,6 +25,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/provenance"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
 )
 
 // handle runs the per-event logic and fills rec. Errors go to rec.Error;
@@ -50,6 +51,11 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 	if err != nil {
 		rec.Error = err.Error() + " (using the balanced profile until it is fixed)"
 		cfg = config.FailSafe()
+	}
+	// Team policy: local config can only make it stricter.
+	cfg, _, err = team.Apply(home, cfg)
+	if err != nil {
+		rec.Error = err.Error()
 	}
 	// A repository's own policy can only add checks (config.RepoPolicy).
 	if c, err := cfg.WithRepoPolicy(e.Cwd); err != nil {
@@ -163,6 +169,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 			rec.Error = err.Error()
 		}
 	case event.SessionBeg:
+		startTeamSync(home, time.Now())
 		store.GC(home)
 		allowonce.GC(home, time.Now())
 		days := cfg.AuditRetentionDays

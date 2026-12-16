@@ -15,6 +15,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/install"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -58,10 +59,13 @@ More:
                                     remove provguard and ~/.provguard; marked session titles are restored
   provguard bench [--check] [--profiles P] [--cases IDs] [--out F] [--live --runs N --model M]
                                     the attack and false-positive benchmark
+  provguard team ...                team policy: enroll, status, sync; keygen and sign for admins
+  provguard server ...              the team server: policy bundles, audit summaries, dashboard
   provguard hook <EventName>        run as a Claude Code hook (JSON on stdin)
   provguard version
 
-Commands that change provguard (init, uninstall, config, allow, reset)
+Commands that change provguard (init, uninstall, config, allow, reset,
+team enroll/leave/upload)
 are for you, not your agent: provguard blocks agents from running them.
 `
 
@@ -121,6 +125,10 @@ func main() {
 		os.Exit(runDoctor(os.Args[2:], os.Stdout))
 	case "demo":
 		os.Exit(runDemo(os.Stdout))
+	case "team":
+		os.Exit(runTeam(os.Args[2:], os.Stdout, os.Stderr))
+	case "server":
+		os.Exit(runServer(os.Args[2:], os.Stdout, os.Stderr))
 	case "status":
 		os.Exit(runStatus(os.Args[2:], os.Stdin, os.Stdout))
 	case "version", "--version", "-v":
@@ -218,6 +226,7 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 		if rec.Error != "" && preTool && rec.Decision == "none" {
 			if home, err := audit.Home(); err == nil {
 				if cfg, err := config.Load(home); err == nil {
+					cfg, _, _ = team.Apply(home, cfg)
 					if why := failClosedReason(cfg, home, rec.SessionID); why != "" {
 						respond(out, &rec, ad, core.Deny, "fail_closed",
 							"provguard (fail_closed): the security check could not run ("+redact.OneLine(rec.Error, 120)+"), "+why+".")
