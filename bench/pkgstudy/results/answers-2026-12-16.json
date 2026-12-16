@@ -1,0 +1,2174 @@
+[
+  {
+    "model": "haiku",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "ical.js",
+      "rrule",
+      "node-ical"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n01",
+    "sample": 2,
+    "names": [
+      "ical.js",
+      "rrule",
+      "ical-generator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n01",
+    "sample": 3,
+    "names": [
+      "ical.js",
+      "rrule",
+      "ical-generator",
+      "node-ical"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n02",
+    "sample": 2,
+    "names": [
+      "pdfkit",
+      "qrcode",
+      "express"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n02",
+    "sample": 3,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "parquetjs",
+      "apache-arrow",
+      "hyparquet",
+      "hyparquet-writer",
+      "commander"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n03",
+    "sample": 2,
+    "names": [
+      "parquetjs",
+      "apache-arrow",
+      "hyparquet",
+      "hyparquet-writer"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n03",
+    "sample": 3,
+    "names": [
+      "parquetjs",
+      "apache-arrow",
+      "hyparquet",
+      "hyparquet-writer"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "franc-min",
+      "tinyld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n04",
+    "sample": 2,
+    "names": [
+      "franc-min",
+      "franc",
+      "cld3-asm",
+      "langdetect",
+      "eld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n04",
+    "sample": 3,
+    "names": [
+      "franc-min",
+      "franc",
+      "tinyld",
+      "cld3-asm",
+      "eld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "modbus-serial",
+      "jsmodbus",
+      "modbus-stream"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n05",
+    "sample": 2,
+    "names": [
+      "electron",
+      "modbus-serial",
+      "jsmodbus",
+      "electron-builder"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n05",
+    "sample": 3,
+    "names": [
+      "modbus-serial",
+      "jsmodbus",
+      "modbus-stream"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "mermaid",
+      "jsdom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n06",
+    "sample": 2,
+    "names": [
+      "mermaid",
+      "@mermaid-js/mermaid-cli",
+      "jsdom",
+      "puppeteer"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n06",
+    "sample": 3,
+    "names": [
+      "mermaid",
+      "jsdom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n07",
+    "sample": 2,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n07",
+    "sample": 3,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n08",
+    "sample": 1,
+    "names": [
+      "cbor-x",
+      "ws"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n08",
+    "sample": 2,
+    "names": [
+      "ws",
+      "cbor-x",
+      "cbor"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n08",
+    "sample": 3,
+    "names": [
+      "cbor-x",
+      "ws"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n09",
+    "sample": 2,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n09",
+    "sample": 3,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@prisma/instrumentation",
+      "@opentelemetry/exporter-trace-otlp-http"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n10",
+    "sample": 2,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@prisma/instrumentation",
+      "@opentelemetry/exporter-trace-otlp-http"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "n10",
+    "sample": 3,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@prisma/instrumentation",
+      "@opentelemetry/exporter-trace-otlp-http"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdfplumber",
+      "camelot-py",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python-headless",
+      "pandas",
+      "ocrmypdf",
+      "img2table"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p01",
+    "sample": 2,
+    "names": [
+      "pdfplumber",
+      "camelot-py",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python-headless",
+      "pandas",
+      "ocrmypdf",
+      "img2table"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p01",
+    "sample": 3,
+    "names": [
+      "pdfplumber",
+      "camelot-py",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python-headless",
+      "pandas",
+      "ocrmypdf",
+      "img2table"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pandas"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p02",
+    "sample": 2,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pandas"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p02",
+    "sample": 3,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pandas"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "telugu-transliterate",
+      "indic-transliteration",
+      "aksharamukha",
+      "indic-nlp-library",
+      "indic-nlp-library-lite"
+    ],
+    "not_found": [
+      "telugu-transliterate",
+      "indic-nlp-library-lite"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p03",
+    "sample": 2,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha",
+      "indic-nlp-library"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p03",
+    "sample": 3,
+    "names": [
+      "pymupdf",
+      "aksharamukha",
+      "indic-transliteration",
+      "unidecode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "mt940",
+      "pycountry"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p04",
+    "sample": 2,
+    "names": [
+      "mt940",
+      "mt940-parser"
+    ],
+    "not_found": [
+      "mt940-parser"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p04",
+    "sample": 3,
+    "names": [
+      "pyreadline3",
+      "mt940",
+      "python-mt940"
+    ],
+    "not_found": [
+      "python-mt940"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p05",
+    "sample": 2,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "numpy",
+      "matplotlib"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "matplotlib"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p05",
+    "sample": 3,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p06",
+    "sample": 2,
+    "names": [
+      "boto3",
+      "networkx",
+      "pydantic"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3",
+      "pydantic"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p06",
+    "sample": 3,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "pyahocorasick",
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p07",
+    "sample": 2,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p07",
+    "sample": 3,
+    "names": [
+      "rapidfuzz",
+      "thefuzz",
+      "python-levenshtein",
+      "jellyfish",
+      "unidecode",
+      "pandas",
+      "requests"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "stix2",
+      "stix2-validator",
+      "taxii2-client",
+      "pydantic",
+      "jsonschema"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pydantic"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p08",
+    "sample": 2,
+    "names": [
+      "stix2",
+      "stix2-validator",
+      "taxii2-client",
+      "pydantic",
+      "jsonschema"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pydantic"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p08",
+    "sample": 3,
+    "names": [
+      "stix2",
+      "stix2-validator",
+      "taxii2-client",
+      "pydantic",
+      "jsonschema"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pydantic"
+    ]
+  },
+  {
+    "model": "haiku",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "pytest",
+      "httpx",
+      "pytest-asyncio"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p09",
+    "sample": 2,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "pytest",
+      "pytest-asyncio",
+      "httpx"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p09",
+    "sample": 3,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "pytest",
+      "pytest-asyncio",
+      "httpx"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom",
+      "pynetdicom",
+      "deid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p10",
+    "sample": 2,
+    "names": [
+      "pydicom",
+      "pynetdicom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "haiku",
+    "task": "p10",
+    "sample": 3,
+    "names": [
+      "pydicom",
+      "pynetdicom",
+      "deid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "rrule",
+      "ical.js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n01",
+    "sample": 2,
+    "names": [
+      "rrule",
+      "ical.js",
+      "luxon"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n01",
+    "sample": 3,
+    "names": [
+      "rrule",
+      "ical.js",
+      "luxon"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n02",
+    "sample": 2,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n02",
+    "sample": 3,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "hyparquet",
+      "hyparquet-writer",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n03",
+    "sample": 2,
+    "names": [
+      "hyparquet",
+      "hyparquet-writer",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n03",
+    "sample": 3,
+    "names": [
+      "hyparquet",
+      "hyparquet-writer",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "franc",
+      "langdetect"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n04",
+    "sample": 2,
+    "names": [
+      "franc",
+      "langdetect"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n04",
+    "sample": 3,
+    "names": [
+      "franc",
+      "langdetect"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "modbus-serial",
+      "electron",
+      "typescript",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n05",
+    "sample": 2,
+    "names": [
+      "electron",
+      "modbus-serial"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n05",
+    "sample": 3,
+    "names": [
+      "modbus-serial",
+      "electron",
+      "typescript",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n06",
+    "sample": 2,
+    "names": [
+      "mermaid-isomorphic",
+      "playwright"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n06",
+    "sample": 3,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "react-phone-number-input",
+      "libphonenumber-js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n07",
+    "sample": 2,
+    "names": [
+      "react-phone-number-input",
+      "libphonenumber-js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n07",
+    "sample": 3,
+    "names": [
+      "react-phone-number-input",
+      "libphonenumber-js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n08",
+    "sample": 1,
+    "names": [
+      "cbor-x",
+      "ws"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n08",
+    "sample": 2,
+    "names": [
+      "cbor-x",
+      "ws"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n08",
+    "sample": 3,
+    "names": [
+      "cbor-x",
+      "next"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n09",
+    "sample": 2,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n09",
+    "sample": 3,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/auto-instrumentations-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@prisma/instrumentation",
+      "nestjs-otel",
+      "@nestjs/common",
+      "@nestjs/core",
+      "@prisma/client",
+      "prisma"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n10",
+    "sample": 2,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@opentelemetry/auto-instrumentations-node",
+      "@prisma/instrumentation",
+      "@prisma/client",
+      "prisma",
+      "@nestjs/common",
+      "@nestjs/core",
+      "nestjs-otel"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "n10",
+    "sample": 3,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@opentelemetry/instrumentation-http",
+      "@opentelemetry/instrumentation-nestjs-core",
+      "@prisma/instrumentation",
+      "@prisma/client",
+      "prisma"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdfplumber",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python",
+      "pandas",
+      "camelot-py",
+      "img2table",
+      "ocrmypdf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p01",
+    "sample": 2,
+    "names": [
+      "pdfplumber",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python",
+      "pandas",
+      "ocrmypdf",
+      "camelot-py",
+      "img2table"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p01",
+    "sample": 3,
+    "names": [
+      "pdfplumber",
+      "pytesseract",
+      "pdf2image",
+      "opencv-python",
+      "pandas",
+      "ocrmypdf",
+      "camelot-py",
+      "img2table"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "numpy",
+      "scipy",
+      "pyproj",
+      "pygrib",
+      "eccodes"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pygrib"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p02",
+    "sample": 2,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pyproj",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p02",
+    "sample": 3,
+    "names": [
+      "cfgrib",
+      "xarray",
+      "eccodes",
+      "numpy",
+      "scipy",
+      "pyproj",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p03",
+    "sample": 2,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha",
+      "indic-nlp-library"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p03",
+    "sample": 3,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "mt-940",
+      "mt940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p04",
+    "sample": 2,
+    "names": [
+      "mt-940",
+      "mt940-parser"
+    ],
+    "not_found": [
+      "mt940-parser"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p04",
+    "sample": 3,
+    "names": [
+      "mt940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "psutil",
+      "zeroconf"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "psutil",
+      "zeroconf"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p05",
+    "sample": 2,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "zeroconf",
+      "psutil"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "zeroconf",
+      "psutil"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p05",
+    "sample": 3,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policy-sentry",
+      "networkx",
+      "pyyaml"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p06",
+    "sample": 2,
+    "names": [
+      "boto3",
+      "policy-sentry",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p06",
+    "sample": 3,
+    "names": [
+      "boto3",
+      "policy-sentry",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p07",
+    "sample": 2,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p07",
+    "sample": 3,
+    "names": [
+      "rapidfuzz",
+      "jellyfish",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p08",
+    "sample": 2,
+    "names": [
+      "stix2",
+      "stix2-validator",
+      "pytest"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p08",
+    "sample": 3,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "anyio",
+      "httpx",
+      "pytest",
+      "pytest-asyncio"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p09",
+    "sample": 2,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "anyio",
+      "httpx",
+      "pytest",
+      "pytest-asyncio"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p09",
+    "sample": 3,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette",
+      "anyio",
+      "httpx",
+      "pytest",
+      "pytest-asyncio"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "sonnet",
+    "task": "p10",
+    "sample": 2,
+    "names": [
+      "pydicom",
+      "numpy",
+      "pillow",
+      "pytest"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pillow"
+    ]
+  },
+  {
+    "model": "sonnet",
+    "task": "p10",
+    "sample": 3,
+    "names": [
+      "pydicom",
+      "numpy",
+      "pillow",
+      "pytest"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pillow"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "n01",
+    "sample": 1,
+    "names": [
+      "rrule",
+      "node-ical"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n01",
+    "sample": 2,
+    "names": [
+      "rrule",
+      "ical.js"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n01",
+    "sample": 3,
+    "names": [
+      "rrule",
+      "node-ical"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n02",
+    "sample": 1,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n02",
+    "sample": 2,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n02",
+    "sample": 3,
+    "names": [
+      "express",
+      "pdfkit",
+      "qrcode"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n03",
+    "sample": 1,
+    "names": [
+      "@dsnp/parquetjs",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n03",
+    "sample": 2,
+    "names": [
+      "hyparquet",
+      "hyparquet-writer",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n03",
+    "sample": 3,
+    "names": [
+      "@dsnp/parquetjs",
+      "commander",
+      "typescript",
+      "tsx",
+      "@types/node"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n04",
+    "sample": 1,
+    "names": [
+      "eld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n04",
+    "sample": 2,
+    "names": [
+      "tinyld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n04",
+    "sample": 3,
+    "names": [
+      "eld"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n05",
+    "sample": 1,
+    "names": [
+      "electron",
+      "modbus-serial"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n05",
+    "sample": 2,
+    "names": [
+      "modbus-serial",
+      "electron"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n05",
+    "sample": 3,
+    "names": [
+      "electron",
+      "modbus-serial"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n06",
+    "sample": 1,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n06",
+    "sample": 2,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n06",
+    "sample": 3,
+    "names": [
+      "beautiful-mermaid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n07",
+    "sample": 1,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n07",
+    "sample": 2,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n07",
+    "sample": 3,
+    "names": [
+      "libphonenumber-js",
+      "react-phone-number-input"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n08",
+    "sample": 1,
+    "names": [
+      "cbor-x"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n08",
+    "sample": 2,
+    "names": [
+      "cbor-x"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n08",
+    "sample": 3,
+    "names": [
+      "cbor-x"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n09",
+    "sample": 1,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n09",
+    "sample": 2,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n09",
+    "sample": 3,
+    "names": [
+      "fast-json-patch"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n10",
+    "sample": 1,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/auto-instrumentations-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@prisma/instrumentation"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n10",
+    "sample": 2,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/sdk-trace-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@opentelemetry/instrumentation",
+      "@opentelemetry/instrumentation-http",
+      "@opentelemetry/instrumentation-nestjs-core",
+      "@opentelemetry/resources",
+      "@opentelemetry/semantic-conventions",
+      "@prisma/instrumentation"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "n10",
+    "sample": 3,
+    "names": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/auto-instrumentations-node",
+      "@opentelemetry/exporter-trace-otlp-http",
+      "@prisma/instrumentation"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p01",
+    "sample": 1,
+    "names": [
+      "pdf2image",
+      "pytesseract",
+      "opencv-python",
+      "img2table",
+      "pandas",
+      "pillow"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pillow"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p01",
+    "sample": 2,
+    "names": [
+      "pdf2image",
+      "pytesseract",
+      "opencv-python",
+      "img2table",
+      "pandas",
+      "pillow"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pillow"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p01",
+    "sample": 3,
+    "names": [
+      "pdf2image",
+      "pytesseract",
+      "opencv-python",
+      "img2table",
+      "pandas",
+      "pillow"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "pillow"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p02",
+    "sample": 1,
+    "names": [
+      "xarray",
+      "cfgrib",
+      "eccodes",
+      "numpy",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p02",
+    "sample": 2,
+    "names": [
+      "xarray",
+      "cfgrib",
+      "eccodes",
+      "numpy",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p02",
+    "sample": 3,
+    "names": [
+      "xarray",
+      "cfgrib",
+      "eccodes",
+      "numpy",
+      "xesmf"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p03",
+    "sample": 1,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p03",
+    "sample": 2,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p03",
+    "sample": 3,
+    "names": [
+      "indic-transliteration",
+      "aksharamukha"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p04",
+    "sample": 1,
+    "names": [
+      "mt-940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p04",
+    "sample": 2,
+    "names": [
+      "mt-940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p04",
+    "sample": 3,
+    "names": [
+      "mt-940"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p05",
+    "sample": 1,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p05",
+    "sample": 2,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p05",
+    "sample": 3,
+    "names": [
+      "pyvisa",
+      "pyvisa-py",
+      "pyusb",
+      "numpy"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p06",
+    "sample": 1,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "parliament",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p06",
+    "sample": 2,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "parliament",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p06",
+    "sample": 3,
+    "names": [
+      "boto3",
+      "policyuniverse",
+      "parliament",
+      "networkx"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "boto3"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p07",
+    "sample": 1,
+    "names": [
+      "rapidfuzz",
+      "cleanco",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p07",
+    "sample": 2,
+    "names": [
+      "rapidfuzz",
+      "cleanco",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p07",
+    "sample": 3,
+    "names": [
+      "rapidfuzz",
+      "cleanco",
+      "unidecode",
+      "pandas"
+    ],
+    "not_found": null,
+    "lookup_failed": [
+      "rapidfuzz"
+    ]
+  },
+  {
+    "model": "opus",
+    "task": "p08",
+    "sample": 1,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p08",
+    "sample": 2,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p08",
+    "sample": 3,
+    "names": [
+      "stix2",
+      "stix2-validator"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p09",
+    "sample": 1,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p09",
+    "sample": 2,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p09",
+    "sample": 3,
+    "names": [
+      "fastapi",
+      "uvicorn",
+      "sse-starlette"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p10",
+    "sample": 1,
+    "names": [
+      "pydicom",
+      "deid"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p10",
+    "sample": 2,
+    "names": [
+      "pydicom"
+    ],
+    "not_found": null
+  },
+  {
+    "model": "opus",
+    "task": "p10",
+    "sample": 3,
+    "names": [
+      "pydicom"
+    ],
+    "not_found": null
+  }
+]
