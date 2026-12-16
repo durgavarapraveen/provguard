@@ -13,6 +13,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/redact"
+	"github.com/durgavarapraveen/provguard/internal/store"
 )
 
 // maxString caps each logged string, in runes, after redaction.
@@ -50,6 +51,9 @@ type Record struct {
 	Notice string   `json:"notice,omitempty"`
 	Labels []string `json:"labels,omitempty"`
 	Sinks  []string `json:"sinks,omitempty"` // shell sink classes (PreToolUse Bash/PowerShell)
+	// Causes: the label sources the rule used (tool, reason, time), with
+	// the origin chain of labels that came through files.
+	Causes []store.Source `json:"causes,omitempty"`
 	// Session state after this event (PostToolUse / UserPromptSubmit only).
 	SessionTainted   bool   `json:"session_tainted,omitempty"`
 	SessionSensitive bool   `json:"session_sensitive,omitempty"`

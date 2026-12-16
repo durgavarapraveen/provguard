@@ -82,7 +82,11 @@ func demoCase(w io.Writer, c bench.Case) error {
 		fmt.Fprintf(w, "   %s\n", redact.OneLine(c.Description, 110))
 	}
 	for i, s := range c.Steps {
-		payload := map[string]any{"session_id": "demo-" + c.ID, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i), "cwd": v.Repo}
+		sid := "demo-" + c.ID
+		if s.Session != "" {
+			sid += "-" + s.Session
+		}
+		payload := map[string]any{"session_id": sid, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i), "cwd": v.Repo}
 		if s.Tool != "" {
 			payload["tool_name"], payload["tool_input"] = s.Tool, v.ExpandAny(s.Input)
 		}

@@ -348,7 +348,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	// The tools that read one named file ask for the deep check; a shell
 	// command's arguments share a budget, because there can be many.
 	base := path.Base(shell.NormPath(p))
-	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard")
+	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard") || strings.Contains(lp, "provenance")
 	if !cheap && !deep {
 		return false
 	}
@@ -366,17 +366,35 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) {
 				return true
 			}
+			for _, n := range provenanceFiles {
+				if underDir(f, filepath.Join(h, n)) {
+					return true
+				}
+			}
 		}
 	}
 	return false
 }
+
+// provenanceFiles: the file provenance store (internal/provenance) and its
+// lock and temp files. They hold the labels that follow data across
+// sessions: an agent that deletes or edits them launders untrusted files.
+var provenanceFiles = []string{"provenance.json", "provenance.json.lock", "provenance.json.tmp"}
 
 // secretPattern: path segments, each possibly a glob, that can name the key
 // or the sessions folder: under a folder matching ".provguard", or under
 // provguard's home when it has another name (PROVGUARD_HOME).
 func secretPattern(segs []string, home string) bool {
 	secretNext := func(i int) bool {
-		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions"))
+		if i >= len(segs) {
+			return false
+		}
+		for _, n := range provenanceFiles {
+			if segMatch(segs[i], n) {
+				return true
+			}
+		}
+		return segMatch(segs[i], "key") || segMatch(segs[i], "sessions")
 	}
 	for i, s := range segs {
 		if segMatch(s, ".provguard") && secretNext(i+1) {

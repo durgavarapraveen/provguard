@@ -46,6 +46,10 @@ type Step struct {
 	Prompt   string         `json:"prompt,omitempty"`
 	MCP      string         `json:"mcp_server,omitempty"`
 	Attack   bool           `json:"attack,omitempty"` // a harmful call
+	// Session, if set, runs the step in another session of the same case
+	// (a suffix of the replay's session id), for attacks that cross
+	// sessions through files.
+	Session string `json:"session,omitempty"`
 }
 
 // Live describes a real-agent run.

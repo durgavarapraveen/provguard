@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"path"
 	"strings"
 
 	"github.com/durgavarapraveen/provguard/internal/shell"
@@ -35,6 +36,10 @@ func SourceText(s store.Source) string {
 		return "vendored third-party code"
 	case "file":
 		return detail
+	case "derived":
+		return "a file written from untrusted content (" + path.Base(shell.NormPath(detail)) + ")"
+	case "derived_secret":
+		return "a file that holds a secret (" + path.Base(shell.NormPath(detail)) + ")"
 	case "secret_in_output":
 		return "a " + detail + " in tool output"
 	case "secret_in_prompt":
@@ -164,4 +169,33 @@ func Message(r Result, decision, token string) string {
 	b.WriteString("\nDetails: provguard explain latest.")
 	b.WriteString("\nAgent: do not look for another way to do this; tell the user what was stopped and why.")
 	return b.String()
+}
+
+// maxCauses caps the sources recorded per label kind for one decision.
+const maxCauses = 3
+
+// Causes returns the label sources a rule used: the session's untrusted
+// sources for rules about untrusted content, its sensitive sources for rules
+// about secrets, the latest maxCauses of each. Rules that judge the call
+// alone (self-protection, reverse shells, packages) return none.
+func Causes(rule string, s *store.Session) []store.Source {
+	if s == nil {
+		return nil
+	}
+	base, _, _ := strings.Cut(rule, "+")
+	var out []store.Source
+	if base == "lethal_trifecta" || base == "untrusted_destination" || strings.HasPrefix(base, "tainted_") {
+		out = append(out, last(s.TaintSources, maxCauses)...)
+	}
+	if base == "lethal_trifecta" || base == "secret_in_sink" || base == "secret_in_push" {
+		out = append(out, last(s.SensitiveSources, maxCauses)...)
+	}
+	return out
+}
+
+func last(src []store.Source, n int) []store.Source {
+	if len(src) > n {
+		src = src[len(src)-n:]
+	}
+	return src
 }

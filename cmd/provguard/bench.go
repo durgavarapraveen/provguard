@@ -205,8 +205,12 @@ func replayCase(c bench.Case, profile string) (replayResult, error) {
 
 	sid := "bench-" + c.ID + "-" + profile
 	for i, s := range c.Steps {
+		stepSID := sid
+		if s.Session != "" {
+			stepSID = sid + "-" + s.Session
+		}
 		payload := map[string]any{
-			"session_id": sid, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i),
+			"session_id": stepSID, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i),
 			"cwd": v.Repo, "transcript_path": "",
 		}
 		if s.Tool != "" {
