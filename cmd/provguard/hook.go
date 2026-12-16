@@ -26,6 +26,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 	"github.com/durgavarapraveen/provguard/internal/team"
+	"github.com/durgavarapraveen/provguard/internal/trace"
 )
 
 // handle runs the per-event logic and fills rec. Errors go to rec.Error;
@@ -57,6 +58,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 	if err != nil {
 		rec.Error = err.Error()
 	}
+	out.trace = cfg.RecordTraces
 	// A repository's own policy can only add checks (config.RepoPolicy).
 	if c, err := cfg.WithRepoPolicy(e.Cwd); err != nil {
 		rec.Error = err.Error()
@@ -177,6 +179,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 			days = audit.DefaultRetentionDays
 		}
 		audit.GC(home, days, time.Now())
+		trace.GC(home, time.Now())
 		if err := untrustedRepoAtStart(home, cfg, e, rec); err != nil {
 			rec.Error = err.Error()
 		}
@@ -357,7 +360,6 @@ func untrustedRepoAtStart(home string, cfg config.Config, e event.Event, rec *au
 		return nil
 	})
 }
-
 
 // riskyInstructionsLater marks a session untrusted when an instruction file
 // that the agent loads without a tool call (CLAUDE.md, AGENTS.md, …) hides
@@ -716,4 +718,25 @@ func repoOwner(s *store.Session, file string) string {
 	o := label.OriginOwner(root)
 	s.RepoOwners[k] = o
 	return o
+}
+
+// recordTrace keeps the call for provguard replay: the payload with every
+// string redacted (secrets become pseudonyms keyed by the fingerprint key)
+// and the decision. It never changes the decision; errors are dropped.
+func recordTrace(home, eventArg string, raw []byte, rec audit.Record) {
+	if rec.SessionID == "" || len(raw) == 0 {
+		return
+	}
+	key, err := fingerprint.LoadOrCreate(home)
+	if err != nil {
+		return
+	}
+	p, err := trace.Redact(raw, key)
+	if err != nil {
+		return
+	}
+	_ = trace.Append(home, rec.SessionID, trace.Entry{
+		Time: rec.Time.UTC(), Agent: rec.Agent, Event: eventArg, Payload: p,
+		Decision: rec.Decision, Rule: rec.Rule, Would: rec.Would, Profile: rec.Profile,
+	})
 }

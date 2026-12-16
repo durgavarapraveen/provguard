@@ -61,6 +61,10 @@ More:
                                     the attack and false-positive benchmark
   provguard team ...                team policy: enroll, status, sync; keygen and sign for admins
   provguard server ...              the team server: policy bundles, audit summaries, dashboard
+  provguard replay [session|latest|--all] [--profile P | --config F] [--json]
+                                    which recorded calls a policy change decides differently
+                                    (record first: provguard config record-traces on;
+                                     --export-case SESSION prints a bench case)
   provguard hook <EventName>        run as a Claude Code hook (JSON on stdin)
   provguard version
 
@@ -119,6 +123,8 @@ func main() {
 		os.Exit(runMCP(os.Stdin, os.Stdout))
 	case "bench":
 		os.Exit(runBench(os.Args[2:], os.Stdout))
+	case "replay":
+		os.Exit(runReplay(os.Args[2:], os.Stdout))
 	case "check":
 		os.Exit(runCheck(os.Args[2:], os.Stdout, os.Stderr))
 	case "doctor":
@@ -195,6 +201,7 @@ func runAgentHook(stdin io.Reader, stdout io.Writer, eventArg, agent string) int
 type hookOutput struct {
 	stdout, stderr io.Writer
 	code           int
+	trace          bool // config: record this call for provguard replay
 }
 
 // countWriter counts the bytes written through it.
@@ -219,6 +226,7 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 	ad := adapter.Default()
 	preTool := eventArg == "PreToolUse"
 	rec := audit.Record{Agent: ad.Name(), Event: eventArg, Decision: "none"}
+	var raw []byte
 	defer func() {
 		if p := recover(); p != nil {
 			rec.Error = fmt.Sprintf("panic: %v", p)
@@ -241,11 +249,15 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 		rec.LatencyMicros = time.Since(start).Microseconds()
 		if home, err := audit.Home(); err == nil {
 			_ = audit.Write(home, rec)
+			if out.trace {
+				recordTrace(home, eventArg, raw, rec)
+			}
 		}
 		code = out.code
 	}()
 
-	raw, err := io.ReadAll(io.LimitReader(stdin, maxPayload))
+	var err error
+	raw, err = io.ReadAll(io.LimitReader(stdin, maxPayload))
 	if err != nil {
 		rec.Error = "read stdin: " + err.Error()
 		return 0
