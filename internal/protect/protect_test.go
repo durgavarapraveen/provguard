@@ -154,3 +154,21 @@ func TestProvguardHome(t *testing.T) {
 		t.Fatal("shell delete of custom PROVGUARD_HOME allowed")
 	}
 }
+
+func TestMCPProxyCommands(t *testing.T) {
+	for cmd, deny := range map[string]bool{
+		"provguard mcp-proxy approve github":                      true,
+		"provguard mcp-proxy wrap":                                true,
+		"provguard mcp-proxy unwrap --config x.json":              true,
+		"provguard mcp-proxy pins":                                false,
+		"echo '{}' > ~/.config/Claude/claude_desktop_config.json": true,
+	} {
+		if v := Check(sh(cmd), "", nil); v.Deny != deny {
+			t.Errorf("%s: deny=%v want %v (%s)", cmd, v.Deny, deny, v.Reason)
+		}
+	}
+	w := pre("Write", map[string]any{"file_path": filepath.Join(t.TempDir(), "Claude", "claude_desktop_config.json"), "content": "{}"})
+	if !Check(w, "", nil).Deny {
+		t.Error("Write to claude_desktop_config.json allowed")
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/adapter/droid"
 	"github.com/durgavarapraveen/provguard/internal/adapter/gemini"
 	"github.com/durgavarapraveen/provguard/internal/adapter/kiro"
+	"github.com/durgavarapraveen/provguard/internal/adapter/mcpproxy"
 	"github.com/durgavarapraveen/provguard/internal/adapter/opencode"
 )
 
@@ -35,6 +36,7 @@ var adapters = []core.Adapter{
 	kiro.Adapter{},        // never detected; named by its hooks (--agent kiro)
 	opencode.Adapter{},    // never detected; named by its plugin (--agent opencode)
 	antigravity.Adapter{}, // never detected; named by its hooks (--agent antigravity)
+	mcpproxy.Adapter{},    // never detected; named by provguard mcp-proxy
 	claudecode.Adapter{},
 }
 

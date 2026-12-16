@@ -269,6 +269,9 @@ func protectedPath(p, op, home, cwd string, cds []string) string {
 			return settingsReason
 		case devinHooksFile(segs):
 			return "Devin's hook configuration"
+		case segMatch(last, "claude_desktop_config.json"):
+			// provguard mcp-proxy wraps the servers listed there.
+			return "the MCP host config that runs servers behind provguard mcp-proxy"
 		case settingsName(last) && cdIntoClaude(cds):
 			return settingsReason
 		case segMatch(last, ".claude"):
@@ -897,6 +900,15 @@ func checkSelfCommands(an *shell.Analysis) Verdict {
 				switch sub := strings.ToLower(strings.Trim(a, `'",`)); sub {
 				case "init", "uninstall", "reset", "allow":
 					return deny("self_protect_install", "blocked an agent from running provguard "+sub)
+				case "mcp-proxy":
+					// approve shows a changed tool again; unwrap and wrap
+					// change which servers run behind the proxy.
+					if i+1 < len(args) {
+						switch strings.ToLower(strings.Trim(args[i+1], `'",`)) {
+						case "approve", "wrap", "unwrap":
+							return deny("self_protect_install", "blocked an agent from running provguard mcp-proxy "+args[i+1])
+						}
+					}
 				case "config":
 					// Reading the settings is fine; changing them is the user's call.
 					if i+1 < len(args) {

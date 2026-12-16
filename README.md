@@ -121,8 +121,7 @@ Details: provguard explain latest.
 | See what was stopped this week | `provguard review` |
 | Try it safely first | `provguard demo` |
 | See what provguard would do with a command | `provguard check "terraform destroy"` |
-| Check that each agent's hook works | `provguard mcp` | The package check as an MCP tool (`check_package`), so an agent can check a name before it adds it: `claude mcp add provguard -- provguard mcp`. Add `provguard` to `trusted_mcp_servers` (`provguard config trust-mcp provguard`) so its answers do not mark the session untrusted. |
-| `provguard doctor --live` |
+| Check that each agent's hook works | `provguard doctor --live` |
 | Turn it off | `provguard uninstall --yes` |
 
 Your agent can read the settings with `provguard config`, but only you can change them: provguard blocks agents from running `init`, `uninstall`, `config <setting>`, `allow` and `reset`.
@@ -233,7 +232,7 @@ Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs w
 | Claude desktop app, Code tab | Yes (verified live) |
 | VS Code / JetBrains with Claude Code | Likely (same settings file); not tested yet |
 | Cursor (desktop app) | Yes, through Cursor's support for Claude Code hooks (*Settings → Agents → Third-Party Imports*, on by default); not tested live yet. Cursor does not act on "ask", so provguard blocks instead and offers `provguard allow`. Cloud agents do not run user-level hooks, and the Cursor CLI is reported not to run them. |
-| Claude desktop app, Chat with MCP servers | No: Chat does not run Claude Code hooks (planned MCP proxy) |
+| Claude desktop app, Chat with MCP servers | Yes, through `provguard mcp-proxy wrap` (Chat runs no hooks, so each MCP server runs behind the proxy). See [MCP proxy](#mcp-proxy). |
 | GitHub Copilot: VS Code, Copilot app, Copilot CLI | Yes: `provguard init` adds `~/.copilot/hooks/provguard.json` when it finds Copilot; not tested live yet. Copilot asks you itself for "ask" decisions (in CLI autopilot and in the cloud it blocks instead). Cloud agents use only the repository's `.github/hooks`. |
 | OpenAI Codex (CLI, IDE extension) | Yes: `provguard init` adds provguard to `~/.codex/hooks.json` when it finds Codex. **Run `/hooks` in Codex once and trust provguard's hooks**: Codex skips new hooks until you do. Codex does not act on "ask", so provguard blocks instead and offers `provguard allow`. Not tested live yet. |
 | Gemini CLI | Yes: `provguard init` adds provguard to `~/.gemini/settings.json` when it finds Gemini CLI. Gemini CLI hooks can only allow or deny, so provguard blocks where it would ask, and offers `provguard allow`. Not tested live yet. |
@@ -244,6 +243,24 @@ Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs w
 | Antigravity (app, CLI and IDE) | Yes: `provguard init` adds a `provguard` entry to `~/.gemini/config/hooks.json` when it finds Antigravity, keeping other entries. provguard's "ask" uses `force_ask`, so a cached "Always Allow" cannot skip it. Antigravity's PostToolUse does not include tool output, so provguard labels by the tool and its arguments only (no secret scan of output). Self-protection covers `~/.gemini/config/hooks.json` and `.agents/hooks.json`. Hooks may not run with `--dangerously-skip-permissions` (reported by a third-party guide, not confirmed). Not tested live yet. |
 
 Each agent has a small adapter in `internal/adapter/<agent>` that implements `core.Adapter`; the checks themselves are shared.
+
+## MCP proxy
+
+MCP hosts that run no hooks, such as Claude Desktop chat, can still use provguard: each MCP server runs behind `provguard mcp-proxy`.
+
+```bash
+provguard mcp-proxy wrap
+```
+
+`wrap` rewrites Claude Desktop's `claude_desktop_config.json` so each stdio server starts as `provguard mcp-proxy --name NAME -- <its command>`. It saves a copy first (`.provguard-backup`). Quit Claude Desktop fully and start it again. `provguard mcp-proxy unwrap` puts the file back. Other hosts: use `--config FILE`, or write the command line by hand.
+
+What the proxy does:
+
+- **Checks each tool call** like a hooked call: self-protection, the policy for your profile, and `provguard allow`. A stopped call never reaches the server; the model gets an error that says why. The host cannot show provguard's question, so where Claude Code would ask, the proxy blocks and offers `provguard allow <token>`.
+- **Labels results.** A server's tool results, resources and prompts mark the session untrusted (unless the server is in `trusted_mcp_servers`) and secrets in them sensitive. All servers of one Claude Desktop run share one session, so a flow from one server's output to another server's tool is seen.
+- **Pins tool definitions.** The first time a tool is listed, its name, description and input schema are pinned. A tool whose definition changes later (a "rug pull"), or whose description has hidden text or tool-poisoning phrases (`<IMPORTANT>`, "do not tell the user", `~/.ssh`), is hidden from the model and its calls are refused. A call to a tool that was never listed is refused too. Run `provguard mcp-proxy pins` to see the state and `provguard mcp-proxy approve NAME [TOOL]` to accept a change. The agent cannot run `approve`, `wrap` or `unwrap`, or edit `claude_desktop_config.json`.
+
+Not covered: remote (HTTP) MCP servers, which the host calls directly; JSON-RPC batches (refused); and what a server does on its own machine.
 
 ## All commands
 
@@ -266,6 +283,8 @@ Run `provguard help` for the full list.
 | `provguard demo` | One normal task and two attacks, narrated, in a temp folder |
 | `provguard uninstall [--yes] [--now] [--keep-data]` | Turn protection off and remove provguard, `~/.provguard` included. Sessions whose title shows a trust icon get their old title back on your next message in them; then the last hook removes itself (at the latest after 30 days). Both forms list the sessions whose title still shows an icon. `--now` removes everything at once, and those titles keep their icon until you rename them yourself; run it without `--yes` first to see the list. `--keep-data` keeps logs and settings. |
 | `provguard bench [--check] [--live] [--dir D]` | The attack and false-positive benchmark (`--profiles regex` runs the baseline, `off` no guard) |
+| `provguard mcp` | The package check as an MCP tool (`check_package`), so an agent can check a name before it adds it: `claude mcp add provguard -- provguard mcp`. Add `provguard` to `trusted_mcp_servers` (`provguard config trust-mcp provguard`) so its answers do not mark the session untrusted. |
+| `provguard mcp-proxy --name N -- CMD...` | Run an MCP stdio server behind provguard, for hosts with no hooks (Claude Desktop chat). `wrap` / `unwrap` put every server in Claude Desktop's config behind it; `pins` lists pinned tools; `approve N [TOOL]` shows a changed tool again. See [MCP proxy](#mcp-proxy). |
 
 ## Configuration file
 

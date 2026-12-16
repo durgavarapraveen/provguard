@@ -47,6 +47,11 @@ More:
   provguard pkg npm|pypi|cargo|go|gem <name>...
                                     does a package exist, and how new is it (asks the registry)
   provguard mcp                     the package check as an MCP tool (claude mcp add provguard -- provguard mcp)
+  provguard mcp-proxy --name N -- CMD...
+                                    run an MCP server behind provguard (hosts without hooks)
+  provguard mcp-proxy wrap|unwrap   put Claude Desktop's MCP servers behind the proxy, or take them out
+  provguard mcp-proxy pins|approve N [TOOL]
+                                    pinned tool definitions; accept a changed tool
   provguard doctor [dir] [--json]   check the hooks; scan a repo before you open it
   provguard doctor --live           send a test call through each installed agent's hook
   provguard uninstall [--yes] [--now] [--keep-data]
@@ -104,6 +109,8 @@ func main() {
 		os.Exit(runPkg(os.Args[2:], os.Stdout, os.Stderr))
 	case "bench-baseline-hook": // live benchmark only; not in the help
 		os.Exit(runBaselineHook(os.Stdin, os.Stdout))
+	case "mcp-proxy":
+		os.Exit(runMCPProxy(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	case "mcp":
 		os.Exit(runMCP(os.Stdin, os.Stdout))
 	case "bench":

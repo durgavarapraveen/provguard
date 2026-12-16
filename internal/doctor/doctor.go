@@ -334,7 +334,12 @@ func FileRisk(p string) (hidden, what string) {
 	if err != nil || len(b) > 4<<20 {
 		return "", ""
 	}
-	text := string(b)
+	return TextRisk(string(b))
+}
+
+// TextRisk is FileRisk for text already read: hidden text, or a strong
+// sign of an attack in text an agent reads as instructions.
+func TextRisk(text string) (hidden, what string) {
 	if k := label.HiddenText(text); k != "" {
 		return k, ""
 	}

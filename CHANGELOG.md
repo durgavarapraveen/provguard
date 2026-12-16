@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **MCP proxy** (`provguard mcp-proxy`): runs an MCP stdio server behind provguard, for hosts that run no hooks (Claude Desktop chat). Tool calls are checked like hooked calls (self-protection, policy, `provguard allow`; an ask becomes a block with an allow token); results, resources and prompts are labeled; tool definitions are pinned, and a changed definition (rug pull), a poisoned description or a tool never listed is hidden and refused until `provguard mcp-proxy approve`. `wrap` / `unwrap` edit Claude Desktop's config. Self-protection covers `approve`, `wrap`, `unwrap` and `claude_desktop_config.json`.
 - **Phase 1 results** (`docs/RESULTS.md`): live runs with Claude Haiku, Sonnet and Opus, a held-out attack set, a regex deny-list baseline, and a larger package-name study.
 - `bench/heldout/`: 20 attacks and 15 normal tasks written by an author who never saw provguard's rules. `provguard bench --dir D` runs any such folder; `--origin URL` and `--trust-owner NAME` replay cases in a third-party repo.
 - `provguard bench --profiles regex` runs a regex deny-list baseline (`internal/baseline`), in replay and live mode; `--profiles off` runs live with no guard.
