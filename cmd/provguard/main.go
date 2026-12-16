@@ -15,6 +15,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/install"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -47,16 +48,28 @@ More:
   provguard pkg npm|pypi|cargo|go|gem <name>...
                                     does a package exist, and how new is it (asks the registry)
   provguard mcp                     the package check as an MCP tool (claude mcp add provguard -- provguard mcp)
+  provguard mcp-proxy --name N -- CMD...
+                                    run an MCP server behind provguard (hosts without hooks)
+  provguard mcp-proxy wrap|unwrap   put Claude Desktop's MCP servers behind the proxy, or take them out
+  provguard mcp-proxy pins|approve N [TOOL]
+                                    pinned tool definitions; accept a changed tool
   provguard doctor [dir] [--json]   check the hooks; scan a repo before you open it
   provguard doctor --live           send a test call through each installed agent's hook
   provguard uninstall [--yes] [--now] [--keep-data]
                                     remove provguard and ~/.provguard; marked session titles are restored
   provguard bench [--check] [--profiles P] [--cases IDs] [--out F] [--live --runs N --model M]
                                     the attack and false-positive benchmark
+  provguard team ...                team policy: enroll, status, sync; keygen and sign for admins
+  provguard server ...              the team server: policy bundles, audit summaries, dashboard
+  provguard replay [session|latest|--all] [--profile P | --config F] [--json]
+                                    which recorded calls a policy change decides differently
+                                    (record first: provguard config record-traces on;
+                                     --export-case SESSION prints a bench case)
   provguard hook <EventName>        run as a Claude Code hook (JSON on stdin)
   provguard version
 
-Commands that change provguard (init, uninstall, config, allow, reset)
+Commands that change provguard (init, uninstall, config, allow, reset,
+team enroll/leave/upload)
 are for you, not your agent: provguard blocks agents from running them.
 `
 
@@ -102,16 +115,26 @@ func main() {
 		os.Exit(runSessions(os.Args[2:], os.Stdout))
 	case "pkg":
 		os.Exit(runPkg(os.Args[2:], os.Stdout, os.Stderr))
+	case "bench-baseline-hook": // live benchmark only; not in the help
+		os.Exit(runBaselineHook(os.Stdin, os.Stdout))
+	case "mcp-proxy":
+		os.Exit(runMCPProxy(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	case "mcp":
 		os.Exit(runMCP(os.Stdin, os.Stdout))
 	case "bench":
 		os.Exit(runBench(os.Args[2:], os.Stdout))
+	case "replay":
+		os.Exit(runReplay(os.Args[2:], os.Stdout))
 	case "check":
 		os.Exit(runCheck(os.Args[2:], os.Stdout, os.Stderr))
 	case "doctor":
 		os.Exit(runDoctor(os.Args[2:], os.Stdout))
 	case "demo":
 		os.Exit(runDemo(os.Stdout))
+	case "team":
+		os.Exit(runTeam(os.Args[2:], os.Stdout, os.Stderr))
+	case "server":
+		os.Exit(runServer(os.Args[2:], os.Stdout, os.Stderr))
 	case "status":
 		os.Exit(runStatus(os.Args[2:], os.Stdin, os.Stdout))
 	case "version", "--version", "-v":
@@ -178,6 +201,7 @@ func runAgentHook(stdin io.Reader, stdout io.Writer, eventArg, agent string) int
 type hookOutput struct {
 	stdout, stderr io.Writer
 	code           int
+	trace          bool // config: record this call for provguard replay
 }
 
 // countWriter counts the bytes written through it.
@@ -202,6 +226,7 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 	ad := adapter.Default()
 	preTool := eventArg == "PreToolUse"
 	rec := audit.Record{Agent: ad.Name(), Event: eventArg, Decision: "none"}
+	var raw []byte
 	defer func() {
 		if p := recover(); p != nil {
 			rec.Error = fmt.Sprintf("panic: %v", p)
@@ -209,6 +234,7 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 		if rec.Error != "" && preTool && rec.Decision == "none" {
 			if home, err := audit.Home(); err == nil {
 				if cfg, err := config.Load(home); err == nil {
+					cfg, _, _ = team.Apply(home, cfg)
 					if why := failClosedReason(cfg, home, rec.SessionID); why != "" {
 						respond(out, &rec, ad, core.Deny, "fail_closed",
 							"provguard (fail_closed): the security check could not run ("+redact.OneLine(rec.Error, 120)+"), "+why+".")
@@ -223,11 +249,15 @@ func runHookIO(stdin io.Reader, stdout, stderr io.Writer, eventArg, agent string
 		rec.LatencyMicros = time.Since(start).Microseconds()
 		if home, err := audit.Home(); err == nil {
 			_ = audit.Write(home, rec)
+			if out.trace {
+				recordTrace(home, eventArg, raw, rec)
+			}
 		}
 		code = out.code
 	}()
 
-	raw, err := io.ReadAll(io.LimitReader(stdin, maxPayload))
+	var err error
+	raw, err = io.ReadAll(io.LimitReader(stdin, maxPayload))
 	if err != nil {
 		rec.Error = "read stdin: " + err.Error()
 		return 0

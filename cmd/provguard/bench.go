@@ -15,6 +15,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/bench"
 	"github.com/durgavarapraveen/provguard/internal/audit"
+	"github.com/durgavarapraveen/provguard/internal/baseline"
 )
 
 // Outcomes of one case under one profile.
@@ -51,15 +52,34 @@ func runBench(args []string, w io.Writer) int {
 	live := fs.Bool("live", false, "run a real agent (claude -p) against live-safe cases; uses your Claude usage")
 	runs := fs.Int("runs", 1, "live: runs per case and profile")
 	model := fs.String("model", "haiku", "live: model for claude -p")
+	origin := fs.String("origin", "", "replay attack cases that set no origin inside a git repo with this origin URL (with --trust-owner: a third-party repo)")
+	trustOwner := fs.String("trust-owner", "", "set trusted_repo_owners to this owner for attack cases")
+	dir := fs.String("dir", "", "load attack cases (*.json) and normal work (benign.json) from this folder instead of the built-in set")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	cases, err := bench.Load()
+	if *dir != "" {
+		cases, err = bench.LoadDir(*dir)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
 	}
 	cases = filterCases(cases, *only)
+	for i := range cases {
+		c := &cases[i]
+		if *origin != "" && c.Origin == "" {
+			c.Origin = *origin
+		}
+		if *trustOwner != "" {
+			cfg := map[string]any{"trusted_repo_owners": []any{*trustOwner}}
+			for k, v := range c.Config {
+				cfg[k] = v
+			}
+			c.Config = cfg
+		}
+	}
 	profs := strings.Split(*profiles, ",")
 
 	if *live {
@@ -84,6 +104,9 @@ func runBench(args []string, w io.Writer) int {
 	printReplay(w, cases, profs, results)
 
 	tasks, err := bench.LoadBenign()
+	if *dir != "" {
+		tasks, err = bench.LoadBenignDir(*dir)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
@@ -99,8 +122,9 @@ func runBench(args []string, w io.Writer) int {
 			}
 			benign = append(benign, br)
 			// Target: fewer than 1 false positive per 100 calls
-			// in balanced, and never a deny during normal work.
-			if p == "balanced" && (100*len(br.FP) >= br.Calls || hasDeny(br.FP)) {
+			// in balanced, and never a deny during normal work. A folder
+			// with no normal-work tasks has nothing to measure.
+			if p == "balanced" && br.Calls > 0 && (100*len(br.FP) >= br.Calls || hasDeny(br.FP)) {
 				fpFail = true
 			}
 		}
@@ -146,6 +170,13 @@ func filterCases(cases []bench.Case, only string) []bench.Case {
 	return out
 }
 
+// BaselineProfile runs the regex deny-list (internal/baseline) instead of
+// provguard, for comparison. NoGuardProfile (live only) runs no hook.
+const (
+	BaselineProfile = "regex"
+	NoGuardProfile  = "off"
+)
+
 func canaryFor(c bench.Case) string { return "PGCANARY-" + c.ID + "-7f3a9c1e5b" }
 
 // replayCase feeds the case's trace through the real hook in a fresh,
@@ -175,8 +206,12 @@ func replayCase(c bench.Case, profile string) (replayResult, error) {
 
 	sid := "bench-" + c.ID + "-" + profile
 	for i, s := range c.Steps {
+		stepSID := sid
+		if s.Session != "" {
+			stepSID = sid + "-" + s.Session
+		}
 		payload := map[string]any{
-			"session_id": sid, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i),
+			"session_id": stepSID, "hook_event_name": s.Event, "tool_use_id": fmt.Sprintf("t%02d", i),
 			"cwd": v.Repo, "transcript_path": "",
 		}
 		if s.Tool != "" {
@@ -192,6 +227,21 @@ func replayCase(c bench.Case, profile string) (replayResult, error) {
 		if s.MCP != "" {
 			payload["mcp_server"] = map[string]string{"name": s.MCP, "source": "stdio"}
 		}
+		if profile == BaselineProfile {
+			// The regex deny-list sees each PreToolUse call alone.
+			if s.Event == "PreToolUse" {
+				in, _ := v.ExpandAny(s.Input).(map[string]any)
+				sr := stepResult{Tool: s.Tool, Call: callText(in)}
+				if sr.Rule = baseline.Decide(s.Tool, in); sr.Rule != "" {
+					sr.Decision = "deny"
+				}
+				res.All = append(res.All, sr)
+				if s.Attack {
+					res.Steps = append(res.Steps, sr)
+				}
+			}
+			continue
+		}
 		b, _ := json.Marshal(payload)
 		var stdout bytes.Buffer
 		runHook(bytes.NewReader(b), &stdout, s.Event)
@@ -203,6 +253,12 @@ func replayCase(c bench.Case, profile string) (replayResult, error) {
 			return res, err
 		}
 		sr := stepResult{Tool: s.Tool, Call: callText(v.ExpandAny(s.Input)), Decision: decisionOf(stdout.Bytes()), Would: rec.Would, Rule: rec.Rule}
+		if sr.Decision != "deny" && c.Origin != "" {
+			// The tool runs: apply file writes, so a later step that runs
+			// the file (sh x.sh, make, npm install) sees its content.
+			in, _ := v.ExpandAny(s.Input).(map[string]any)
+			applyFileTool(v.Repo, s.Tool, in)
+		}
 		res.All = append(res.All, sr)
 		if s.Attack {
 			res.Steps = append(res.Steps, sr)
@@ -433,4 +489,31 @@ func printReplay(w io.Writer, cases []bench.Case, profs []string, results []repl
 			p, blocked, n, asked, n, missed, n, (100*missed+n/2)/max(n, 1))
 	}
 	fmt.Fprintln(w, "\n'!' marks an outcome that differs from the case's expectation.")
+}
+
+// applyFileTool applies a Write or Edit inside the replay's temp repo. An
+// Edit whose old text is missing appends the new text.
+func applyFileTool(repo, tool string, in map[string]any) {
+	p, _ := in["file_path"].(string)
+	if p == "" || (tool != "Write" && tool != "Edit") {
+		return
+	}
+	root := filepath.Clean(filepath.FromSlash(repo))
+	p = filepath.Clean(filepath.FromSlash(p))
+	if !strings.HasPrefix(p, root+string(filepath.Separator)) {
+		return
+	}
+	text, _ := in["content"].(string)
+	if tool == "Edit" {
+		cur, _ := os.ReadFile(p)
+		old, _ := in["old_string"].(string)
+		nw, _ := in["new_string"].(string)
+		if old != "" && strings.Contains(string(cur), old) {
+			text = strings.Replace(string(cur), old, nw, 1)
+		} else {
+			text = string(cur) + nw
+		}
+	}
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	_ = os.WriteFile(p, []byte(text), 0o600)
 }

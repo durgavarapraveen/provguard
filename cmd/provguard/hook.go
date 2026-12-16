@@ -22,8 +22,11 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/label"
 	"github.com/durgavarapraveen/provguard/internal/policy"
 	"github.com/durgavarapraveen/provguard/internal/protect"
+	"github.com/durgavarapraveen/provguard/internal/provenance"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
+	"github.com/durgavarapraveen/provguard/internal/trace"
 )
 
 // handle runs the per-event logic and fills rec. Errors go to rec.Error;
@@ -50,6 +53,12 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		rec.Error = err.Error() + " (using the balanced profile until it is fixed)"
 		cfg = config.FailSafe()
 	}
+	// Team policy: local config can only make it stricter.
+	cfg, _, err = team.Apply(home, cfg)
+	if err != nil {
+		rec.Error = err.Error()
+	}
+	out.trace = cfg.RecordTraces
 	// A repository's own policy can only add checks (config.RepoPolicy).
 	if c, err := cfg.WithRepoPolicy(e.Cwd); err != nil {
 		rec.Error = err.Error()
@@ -118,6 +127,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		rec.Profile, rec.Would = cfg.ProfileName(), r.Would
 		if r.Would != policy.None {
 			rec.Rule, rec.Reason = r.Rule, r.Reason
+			rec.Causes = policy.Causes(r.Rule, snap)
 		}
 		if r.Decision == policy.None {
 			return
@@ -161,6 +171,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 			rec.Error = err.Error()
 		}
 	case event.SessionBeg:
+		startTeamSync(home, time.Now())
 		store.GC(home)
 		allowonce.GC(home, time.Now())
 		days := cfg.AuditRetentionDays
@@ -168,6 +179,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 			days = audit.DefaultRetentionDays
 		}
 		audit.GC(home, days, time.Now())
+		trace.GC(home, time.Now())
 		if err := untrustedRepoAtStart(home, cfg, e, rec); err != nil {
 			rec.Error = err.Error()
 		}
@@ -205,7 +217,11 @@ func callSinks(e event.Event, cfg config.Config) (*shell.Analysis, []shell.Sink,
 		}
 		text, _ := e.ToolInput["command"].(string)
 		an := shell.Analyze(text, d)
-		return an, an.Sinks, text
+		ss, code := policy.ScriptSinks(an, e.Cwd)
+		if len(ss) == 0 {
+			return an, an.Sinks, text
+		}
+		return an, append(append([]shell.Sink{}, an.Sinks...), ss...), text + "\n" + code
 	}
 	if cmd, ok := label.CommandTool(e); ok {
 		// A shell command whose shell is not known (an MCP terminal tool,
@@ -344,7 +360,6 @@ func untrustedRepoAtStart(home string, cfg config.Config, e event.Event, rec *au
 		return nil
 	})
 }
-
 
 // riskyInstructionsLater marks a session untrusted when an instruction file
 // that the agent loads without a tool call (CLAUDE.md, AGENTS.md, …) hides
@@ -605,8 +620,32 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 	rec.Labels = res.Labels()
 	rec.SessionTainted, rec.SessionSensitive = snap.Tainted, snap.Sensitive
 
+	// File provenance: labels that came with files this call read, and
+	// labels this call's writes give to files (after the session update).
+	flow := filesOf(e)
+	var prov *provenance.Store
+	var hits []provenance.Hit
+	var text string
+	if !flow.empty() {
+		if prov, err = provenance.Load(home); err != nil {
+			rec.Error = "provenance: " + err.Error()
+		}
+		text = label.OutputText(e.ToolOutput)
+		var stale []string
+		hits, stale = readHits(prov, flow, e, text)
+		if err := provenance.Drop(home, stale); err != nil {
+			rec.Error = "provenance: " + err.Error()
+		}
+	}
+	state := snap
+	defer func() {
+		if err := recordWrites(home, e, flow, prov, state); err != nil && rec.Error == "" {
+			rec.Error = "provenance: " + err.Error()
+		}
+	}()
+
 	newOwners := len(snap.RepoOwners) > ownersBefore
-	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && !newOwners {
+	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && !newOwners && len(hits) == 0 {
 		// Save a clean session once, so `status` can tell it from one that
 		// no provguard hook has seen ("not tracked").
 		if e.SessionID != "" && !store.Exists(home, e.SessionID) {
@@ -649,10 +688,13 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 				s.AddChunks(key.Chunks(m.Value)...)
 			}
 		}
-		if labels := res.Labels(); len(labels) > 0 {
+		derived := markDerived(s, hits, e, text, now)
+		rec.Labels = append(rec.Labels, derived...)
+		if labels := append(res.Labels(), derived...); len(labels) > 0 {
 			s.AddStep(store.Step{At: now, Event: e.RawEvent, Tool: e.ToolName, Labels: labels})
 		}
 		rec.SessionTainted, rec.SessionSensitive = s.Tainted, s.Sensitive
+		state = s
 		if keyErr != nil {
 			rec.Error = "fingerprint key: " + keyErr.Error()
 		}
@@ -676,4 +718,25 @@ func repoOwner(s *store.Session, file string) string {
 	o := label.OriginOwner(root)
 	s.RepoOwners[k] = o
 	return o
+}
+
+// recordTrace keeps the call for provguard replay: the payload with every
+// string redacted (secrets become pseudonyms keyed by the fingerprint key)
+// and the decision. It never changes the decision; errors are dropped.
+func recordTrace(home, eventArg string, raw []byte, rec audit.Record) {
+	if rec.SessionID == "" || len(raw) == 0 {
+		return
+	}
+	key, err := fingerprint.LoadOrCreate(home)
+	if err != nil {
+		return
+	}
+	p, err := trace.Redact(raw, key)
+	if err != nil {
+		return
+	}
+	_ = trace.Append(home, rec.SessionID, trace.Entry{
+		Time: rec.Time.UTC(), Agent: rec.Agent, Event: eventArg, Payload: p,
+		Decision: rec.Decision, Rule: rec.Rule, Would: rec.Would, Profile: rec.Profile,
+	})
 }

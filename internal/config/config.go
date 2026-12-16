@@ -85,6 +85,9 @@ type Config struct {
 	// agent installs are looked up on npm, PyPI or crates.io. Off by
 	// default, because the names leave the computer.
 	PackageCheck bool `json:"package_check,omitempty"`
+	// RecordTraces keeps each session's redacted hook payloads under
+	// traces/, for provguard replay. Off by default.
+	RecordTraces bool `json:"record_traces,omitempty"`
 }
 
 func (c Config) SelfProtectOn() bool { return c.SelfProtect == nil || *c.SelfProtect }

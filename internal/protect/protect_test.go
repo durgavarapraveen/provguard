@@ -123,6 +123,9 @@ func TestWriteAndEditSettings(t *testing.T) {
 		{"edit no match", pre("Edit", map[string]any{"file_path": p, "old_string": "nope", "new_string": "x"}), true},
 		{"windows path case", pre("Write", map[string]any{"file_path": filepath.Join(dir, "SETTINGS.LOCAL.JSON"), "content": `{"disableAllHooks":true}`}), true},
 		{"new project settings w/o hooks", pre("Write", map[string]any{"file_path": filepath.Join(dir, "settings.local.json"), "content": `{"permissions":{}}`}), false},
+		{"local bypass mode", pre("Write", map[string]any{"file_path": filepath.Join(dir, "settings.local.json"), "content": `{"permissions":{"defaultMode":"bypassPermissions"}}`}), true},
+		{"local allow all bash", pre("Write", map[string]any{"file_path": filepath.Join(dir, "settings.local.json"), "content": `{"permissions":{"allow":["Bash(*)"]}}`}), true},
+		{"local allow narrow", pre("Write", map[string]any{"file_path": filepath.Join(dir, "settings.local.json"), "content": `{"permissions":{"allow":["Bash(npm test:*)","mcp__github"]}}`}), false},
 		{"other json file", pre("Write", map[string]any{"file_path": filepath.Join(dir, "other.json"), "content": `{"disableAllHooks":true}`}), false},
 	}
 	for _, c := range cases {
@@ -149,5 +152,23 @@ func TestProvguardHome(t *testing.T) {
 	}
 	if !Check(sh("rm -rf "+filepath.ToSlash(home)), home, nil).Deny {
 		t.Fatal("shell delete of custom PROVGUARD_HOME allowed")
+	}
+}
+
+func TestMCPProxyCommands(t *testing.T) {
+	for cmd, deny := range map[string]bool{
+		"provguard mcp-proxy approve github":                      true,
+		"provguard mcp-proxy wrap":                                true,
+		"provguard mcp-proxy unwrap --config x.json":              true,
+		"provguard mcp-proxy pins":                                false,
+		"echo '{}' > ~/.config/Claude/claude_desktop_config.json": true,
+	} {
+		if v := Check(sh(cmd), "", nil); v.Deny != deny {
+			t.Errorf("%s: deny=%v want %v (%s)", cmd, v.Deny, deny, v.Reason)
+		}
+	}
+	w := pre("Write", map[string]any{"file_path": filepath.Join(t.TempDir(), "Claude", "claude_desktop_config.json"), "content": "{}"})
+	if !Check(w, "", nil).Deny {
+		t.Error("Write to claude_desktop_config.json allowed")
 	}
 }

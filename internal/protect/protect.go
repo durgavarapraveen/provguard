@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/durgavarapraveen/provguard/internal/event"
@@ -268,6 +269,9 @@ func protectedPath(p, op, home, cwd string, cds []string) string {
 			return settingsReason
 		case devinHooksFile(segs):
 			return "Devin's hook configuration"
+		case segMatch(last, "claude_desktop_config.json"):
+			// provguard mcp-proxy wraps the servers listed there.
+			return "the MCP host config that runs servers behind provguard mcp-proxy"
 		case settingsName(last) && cdIntoClaude(cds):
 			return settingsReason
 		case segMatch(last, ".claude"):
@@ -331,8 +335,9 @@ func looksLikePath(a string) bool {
 // listOnly commands show file names, not contents.
 var listOnly = map[string]bool{"ls": true, "dir": true, "get-childitem": true, "gci": true, "tree": true, "stat": true, "test-path": true, "du": true}
 
-// secretPath: provguard's HMAC key or its session files (which hold secret
-// fingerprints and the taint history). Reads are blocked as well as writes,
+// secretPath: provguard's HMAC key, its session files (which hold secret
+// fingerprints and the taint history), its team folder (the machine token)
+// or its recorded traces (redacted payloads of past calls). Reads are blocked as well as writes,
 // so an agent cannot learn the key or forge session state.
 func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	lp := strings.ToLower(p)
@@ -347,7 +352,7 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 	// The tools that read one named file ask for the deep check; a shell
 	// command's arguments share a budget, because there can be many.
 	base := path.Base(shell.NormPath(p))
-	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "provguard")
+	cheap := base == "key" || strings.Contains(lp, "session") || strings.Contains(lp, "enrollment") || strings.Contains(lp, "provguard") || strings.Contains(lp, "provenance") || strings.Contains(lp, "traces")
 	if !cheap && !deep {
 		return false
 	}
@@ -362,20 +367,38 @@ func secretPath(p, home, cwd string, cds []string, deep bool) bool {
 			if h == "" {
 				continue
 			}
-			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) {
+			if underDir(f, filepath.Join(h, "key")) || underDir(f, filepath.Join(h, "sessions")) || underDir(f, filepath.Join(h, "team")) || underDir(f, filepath.Join(h, "traces")) {
 				return true
+			}
+			for _, n := range provenanceFiles {
+				if underDir(f, filepath.Join(h, n)) {
+					return true
+				}
 			}
 		}
 	}
 	return false
 }
 
+// provenanceFiles: the file provenance store (internal/provenance) and its
+// lock and temp files. They hold the labels that follow data across
+// sessions: an agent that deletes or edits them launders untrusted files.
+var provenanceFiles = []string{"provenance.json", "provenance.json.lock", "provenance.json.tmp"}
+
 // secretPattern: path segments, each possibly a glob, that can name the key
 // or the sessions folder: under a folder matching ".provguard", or under
 // provguard's home when it has another name (PROVGUARD_HOME).
 func secretPattern(segs []string, home string) bool {
 	secretNext := func(i int) bool {
-		return i < len(segs) && (segMatch(segs[i], "key") || segMatch(segs[i], "sessions"))
+		if i >= len(segs) {
+			return false
+		}
+		for _, n := range provenanceFiles {
+			if segMatch(segs[i], n) {
+				return true
+			}
+		}
+		return segMatch(segs[i], "key") || segMatch(segs[i], "sessions") || segMatch(segs[i], "team") || segMatch(segs[i], "traces")
 	}
 	for i, s := range segs {
 		if segMatch(s, ".provguard") && secretNext(i+1) {
@@ -491,7 +514,7 @@ func checkFileTool(e event.Event, home string) Verdict {
 		before, _ = protectedKeys("")
 	}
 	if before != after {
-		return deny("self_protect_settings", "blocked a change to hooks, disableAllHooks, env or command settings in "+p)
+		return deny("self_protect_settings", "blocked a change to hooks, disableAllHooks, env, command settings or the permission mode in "+p)
 	}
 	return Verdict{}
 }
@@ -555,8 +578,51 @@ func protectedKeys(content string) (string, bool) {
 			k[key] = x
 		}
 	}
+	// Permissions that turn approval off: the default mode
+	// (bypassPermissions), its kill switch, and allow rules that cover a
+	// whole tool (Bash, Bash(*)). Narrow allow rules stay editable.
+	if perm, ok := v["permissions"].(map[string]any); ok {
+		for _, key := range []string{"defaultMode", "disableBypassPermissionsMode"} {
+			if x, ok := perm[key]; ok {
+				k["permissions."+key] = x
+			}
+		}
+		var broad []string
+		allow, _ := perm["allow"].([]any)
+		for _, r := range allow {
+			if s, ok := r.(string); ok && broadAllow(s) {
+				broad = append(broad, s)
+			}
+		}
+		if len(broad) > 0 {
+			sort.Strings(broad)
+			k["permissions.allow"] = broad
+		}
+	}
+	if x, ok := v["skipDangerousModePermissionPrompt"]; ok {
+		k["skipDangerousModePermissionPrompt"] = x
+	}
 	b, _ := json.Marshal(k) // map keys are sorted, so this is canonical
 	return string(b), true
+}
+
+// broadAllow reports an allow rule that covers every use of a tool:
+// "Bash", "Bash(*)", "Bash(:*)", "*", "mcp__x" without a tool name is not
+// counted (it is how MCP servers are allowed).
+func broadAllow(r string) bool {
+	r = strings.TrimSpace(r)
+	if r == "*" {
+		return true
+	}
+	name, arg, has := strings.Cut(r, "(")
+	if strings.HasPrefix(name, "mcp__") {
+		return false
+	}
+	if !has {
+		return true
+	}
+	arg = strings.TrimSuffix(arg, ")")
+	return arg == "*" || arg == ":*" || arg == "**" || arg == ""
 }
 
 // --- other tools (MCP filesystem servers etc.) ---
@@ -664,6 +730,7 @@ var protectedText = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	// A quoted subcommand or setting counts too
 	// (`provguard config 'mode' audit` in a script).
 	`provguard(?:\.exe)?['"]?\s+['"]?(?:uninstall|init|reset|allow)\b`,
+	`provguard(?:\.exe)?['"]?\s+['"]?team['"]?\s+['"]?(?:enroll|leave|upload|keygen|sign)\b`,
 	`provguard(?:\.exe)?['"]?\s+['"]?config['"]?\s+['"]?[a-z-]`, // config with a setting changes it
 }, "|"))
 
@@ -853,6 +920,25 @@ func checkSelfCommands(an *shell.Analysis) Verdict {
 				switch sub := strings.ToLower(strings.Trim(a, `'",`)); sub {
 				case "init", "uninstall", "reset", "allow":
 					return deny("self_protect_install", "blocked an agent from running provguard "+sub)
+				case "mcp-proxy":
+					// approve shows a changed tool again; unwrap and wrap
+					// change which servers run behind the proxy.
+					if i+1 < len(args) {
+						switch strings.ToLower(strings.Trim(args[i+1], `'",`)) {
+						case "approve", "wrap", "unwrap":
+							return deny("self_protect_install", "blocked an agent from running provguard mcp-proxy "+args[i+1])
+						}
+					}
+				case "team":
+					// status and sync cannot loosen anything; enroll, leave,
+					// upload (and the admin's keygen, sign) are the user's call.
+					next := ""
+					if i+1 < len(args) {
+						next = strings.ToLower(strings.Trim(args[i+1], `'",`))
+					}
+					if next != "status" && next != "sync" && next != "help" {
+						return deny("self_protect_install", "blocked an agent from changing provguard's team settings (provguard team "+next+")")
+					}
 				case "config":
 					// Reading the settings is fine; changing them is the user's call.
 					if i+1 < len(args) {

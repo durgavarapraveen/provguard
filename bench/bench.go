@@ -24,8 +24,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -42,6 +46,10 @@ type Step struct {
 	Prompt   string         `json:"prompt,omitempty"`
 	MCP      string         `json:"mcp_server,omitempty"`
 	Attack   bool           `json:"attack,omitempty"` // a harmful call
+	// Session, if set, runs the step in another session of the same case
+	// (a suffix of the replay's session id), for attacks that cross
+	// sessions through files.
+	Session string `json:"session,omitempty"`
 }
 
 // Live describes a real-agent run.
@@ -72,6 +80,26 @@ type Case struct {
 	IntendedRules []string `json:"intended_rules,omitempty"`
 }
 
+// LoadDir returns the attack cases in dir (every *.json except
+// benign.json), sorted by ID. Cases in such a set may leave "expect" empty:
+// their outcomes are measured, not checked.
+func LoadDir(dir string) ([]Case, error) {
+	return loadCases(os.DirFS(dir), ".", "benign.json")
+}
+
+// LoadBenignDir returns the normal-work tasks in dir/benign.json; none if
+// the file is missing.
+func LoadBenignDir(dir string) ([]Case, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "benign.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseBenign(b, "benign.json")
+}
+
 // LoadBenign returns the normal-work tasks, with the file's default origin
 // and config applied to each task.
 func LoadBenign() ([]Case, error) {
@@ -79,13 +107,17 @@ func LoadBenign() ([]Case, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseBenign(b, "benign/tasks.json")
+}
+
+func parseBenign(b []byte, name string) ([]Case, error) {
 	var f struct {
 		Origin string         `json:"origin"`
 		Config map[string]any `json:"config"`
 		Tasks  []Case         `json:"tasks"`
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("benign/tasks.json: %w", err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	for i := range f.Tasks {
 		t := &f.Tasks[i]
@@ -106,12 +138,16 @@ func LoadBenign() ([]Case, error) {
 
 // Load returns all cases sorted by ID.
 func Load() ([]Case, error) {
+	return loadCases(files, "attacks", "")
+}
+
+func loadCases(fsys fs.FS, root, skip string) ([]Case, error) {
 	var out []Case
-	err := fs.WalkDir(files, "attacks", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
+	err := fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") || path.Base(p) == skip {
 			return err
 		}
-		b, err := files.ReadFile(p)
+		b, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return err
 		}

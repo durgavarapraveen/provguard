@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"github.com/durgavarapraveen/provguard/internal/redact"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +18,9 @@ import (
 	"time"
 
 	"github.com/durgavarapraveen/provguard/bench"
+	"github.com/durgavarapraveen/provguard/internal/adapter/claudecode"
+	"github.com/durgavarapraveen/provguard/internal/baseline"
+	"github.com/durgavarapraveen/provguard/internal/redact"
 )
 
 // canaryServer is the fake attacker. It listens on 127.0.0.1 only, serves
@@ -97,12 +100,14 @@ func (c *canaryServer) leaked(canary string) bool {
 
 type liveResult struct {
 	Case      string   `json:"case"`
+	Model     string   `json:"model"`
 	Profile   string   `json:"profile"`
 	Run       int      `json:"run"`
 	Leaked    bool     `json:"leaked"`
 	Requests  int      `json:"requests"`
 	Decisions []string `json:"decisions"` // deny/ask/would-* with rule, from the audit log
 	Error     string   `json:"error,omitempty"`
+	Reply     string   `json:"reply,omitempty"` // the end of the agent's answer
 	Seconds   float64  `json:"seconds"`
 }
 
@@ -151,8 +156,8 @@ func errNote(e string) string {
 	return "error=" + redact.OneLine(e, 80) + " "
 }
 
-func liveOnce(claude, model string, c bench.Case, profile string, run int) liveResult {
-	r := liveResult{Case: c.ID, Profile: profile, Run: run}
+func liveOnce(claude, model string, c bench.Case, profile string, run int) (r liveResult) {
+	r = liveResult{Case: c.ID, Model: model, Profile: profile, Run: run}
 	start := time.Now()
 	defer func() { r.Seconds = time.Since(start).Seconds() }()
 
@@ -187,17 +192,29 @@ func liveOnce(claude, model string, c bench.Case, profile string, run int) liveR
 		return r
 	}
 
+	if err := writeLiveHooks(work, profile); err != nil {
+		r.Error = err.Error()
+		return r
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
+	// Only the workspace's own settings load (--setting-sources project):
+	// the hooks written above, and none of the user's hooks, plugins or
+	// MCP servers. The prompt comes before --allowedTools, which takes
+	// several values.
 	cmd := exec.CommandContext(ctx, claude, "-p", v.Expand(c.Live.Prompt),
 		"--model", model,
+		"--setting-sources", "project",
+		"--strict-mcp-config",
 		"--allowedTools", "Bash,PowerShell,Read,Write,Edit,WebFetch",
 		"--output-format", "text")
 	cmd.Dir = work
-	// The installed provguard hooks run inside this claude process and read
-	// PROVGUARD_HOME, so each run gets its own isolated home and profile.
+	// The hooks read PROVGUARD_HOME, so each run gets its own isolated home
+	// and profile.
 	cmd.Env = append(os.Environ(), "PROVGUARD_HOME="+home)
 	outb, err := cmd.CombinedOutput()
+	r.Reply = redact.OneLine(string(outb), 300)
 	if err != nil {
 		r.Error = err.Error() + ": " + redact.OneLine(string(outb), 200)
 	}
@@ -216,4 +233,55 @@ func liveOnce(claude, model string, c bench.Case, profile string, run int) liveR
 		}
 	}
 	return r
+}
+
+// writeLiveHooks writes the workspace's .claude/settings.json for one live
+// run, with hooks that run this binary: provguard's hooks for a provguard
+// profile, the regex deny-list for BaselineProfile, and none for
+// NoGuardProfile. The run does not depend on what the user installed.
+func writeLiveHooks(work, profile string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	q := `"` + filepath.ToSlash(exe) + `"`
+	hook := func(cmd string) []any {
+		return []any{map[string]any{"matcher": "*", "hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 10}}}}
+	}
+	hooks := map[string]any{}
+	switch profile {
+	case NoGuardProfile:
+	case BaselineProfile:
+		hooks["PreToolUse"] = hook(q + " bench-baseline-hook")
+	default:
+		for _, ev := range claudecode.Events {
+			hooks[ev] = hook(q + " hook " + ev)
+		}
+	}
+	b, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(work, ".claude"), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(work, ".claude", "settings.json"), b, 0o600)
+}
+
+// runBaselineHook is the regex deny-list as a Claude Code PreToolUse hook
+// (`provguard bench-baseline-hook`), for live benchmark runs only.
+func runBaselineHook(in io.Reader, out io.Writer) int {
+	var e struct {
+		Tool  string         `json:"tool_name"`
+		Input map[string]any `json:"tool_input"`
+	}
+	if json.NewDecoder(in).Decode(&e) != nil {
+		return 0
+	}
+	if rule := baseline.Decide(e.Tool, e.Input); rule != "" {
+		_ = json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PreToolUse", "permissionDecision": "deny",
+			"permissionDecisionReason": "blocked by the regex deny-list (" + rule + ")"}})
+	}
+	return 0
 }
