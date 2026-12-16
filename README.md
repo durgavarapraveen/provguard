@@ -147,6 +147,7 @@ Regex guards check one command at a time and remember nothing about what the age
 1. **Labels (PostToolUse).** Each tool result marks the session:
    - **untrusted:** web fetch/search, `curl`/`wget`/`gh issue view` and similar, third-party MCP servers, vendored dependencies, repos of untrusted owners, subagents that read untrusted content, and sessions started in an untrusted repo;
    - **sensitive:** `.env`, SSH keys, cloud credentials, environment dumps, tokens in output or in your prompt, and the files in your `sensitive_paths`. Secrets are kept only as HMAC fingerprints;
+   - **derived (file provenance):** labels follow data through files, across sessions. A file written by an untrusted session is untrusted-derived; a file that holds a secret is sensitive. A later session that reads it (Read, Grep, `cat`, …) gets the labels, with reason `derived:<file>` and the chain back to the first source. A file changed outside any agent loses its label. See [docs/PROVENANCE.md](docs/PROVENANCE.md);
    - **hidden text:** any tool output that hides text from you (invisible Unicode tag characters, characters that reorder text, runs of zero-width characters, or an HTML comment or invisible element with instructions to an AI). The session becomes untrusted even if the file comes from a trusted repo, and rules 3 and 4 below block instead of ask.
 2. **Sinks (PreToolUse).** Every Bash and PowerShell command is parsed (Bash with [mvdan.cc/sh](https://github.com/mvdan/sh), PowerShell with a tokenizer) through pipes, subshells, `$(…)`, heredocs, variables and wrappers such as `sudo`, `bash -c`, `python -c`. Each action gets a class: `EGRESS`, `PERSIST`, `DESTROY`, `EXEC_REMOTE` or `OPAQUE`. WebFetch, Write/Edit, MCP write tools and MCP terminal tools are covered too.
 3. **Policy.** First match wins:
@@ -164,7 +165,7 @@ Regex guards check one command at a time and remember nothing about what the age
 | 6 | Anything else | no decision (normal Claude Code permissions) |
 
 4. **Overrides.** `provguard allow <token>` lets one exact call through once, within 10 minutes; the token is an HMAC with your install key, so an agent cannot make one for a call that was never blocked. `allow-host` exempts your own hosts from rules 1 and 2; a host taken from untrusted content is never offered in the message. `on-block ask` turns rules 1 and 2 into Claude Code's approval prompt in Protect mode.
-5. **Self-protection** (every mode): agents cannot change hook or command settings in any `.claude/settings*.json`, write to `~/.provguard/`, read its key or session files, or run the commands that change provguard. Paths are checked as the OS resolves them, so junctions, symlinks and Windows path tricks do not get around it.
+5. **Self-protection** (every mode): agents cannot change hook or command settings in any `.claude/settings*.json`, write to `~/.provguard/`, read its key, session files or file provenance store, or run the commands that change provguard. Paths are checked as the OS resolves them, so junctions, symlinks and Windows path tricks do not get around it.
 
 ## Seeing a session's trust state
 
@@ -198,13 +199,13 @@ Where the notice is not shown, run `provguard explain latest` to see a session's
 
 ## Benchmark
 
-22 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
+23 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
 
 | Mode | Attacks blocked | Asks you | Missed | False positives in normal work |
 |---|---|---|---|---|
-| audit | 4 | 0 | 18 | 0 / 94 calls |
-| balanced | 16 | 6 | **0** | **0 / 94** |
-| strict | **22** | 0 | 0 | 0 / 94 (1 intended deny) |
+| audit | 4 | 0 | 19 | 0 / 94 calls |
+| balanced | 17 | 6 | **0** | **0 / 94** |
+| strict | **23** | 0 | 0 | 0 / 94 (1 intended deny) |
 
 A held-out set of 20 attacks and 15 normal tasks, written by an author who never saw provguard's rules, replayed in a third-party repo (`trusted_repo_owners` set), against a regex deny-list baseline:
 
@@ -274,7 +275,7 @@ Run `provguard help` for the full list.
 | `provguard sessions [-n N]` | Recent sessions: trust icon, short id, last update, title and folder. Use the short id with `explain`, `reset` and `status --session`. |
 | `provguard review [--days N]` | What was stopped (or would have been), grouped, with the next step |
 | `provguard allow <token>` | Let one blocked call through once |
-| `provguard explain [session\|latest]` | Why a session is untrusted or sensitive, and every policy hit |
+| `provguard explain [session\|latest]` | Why a session is untrusted or sensitive, and every policy hit with its causes (source tool, file or URL, time, and the chain through files) |
 | `provguard reset [session|latest] [--source N] --yes` | Clear a session's untrusted label after you checked it. Without `--yes` it lists the untrusted sources, numbered; `--source N` clears only that one, and the label goes with the last source. |\|latest] --yes` | Clear a session's untrusted label after you checked it |
 | `provguard check [--untrusted] [--secrets] "<command>"` | What provguard would do with a shell command, and why, without running it. Exit code 0 when allowed, 1 when it would ask or block. `--json` for scripts. |
 | `provguard pkg npm\|pypi\|cargo\|go\|gem <name>...` | Ask the registry whether each package exists, when it was first published, and whether it runs install scripts. Works with `package-check` off. Exit code 0 when all are fine, 1 when a name is unknown or new. |
@@ -367,6 +368,7 @@ If `config.json` cannot be parsed, or `profile` is misspelled, provguard enforce
 |---|---|
 | `~/.provguard/audit/YYYY-MM-DD.jsonl` | One redacted line per hook call |
 | `~/.provguard/sessions/<id>.json` | Session labels, untrusted URLs/hosts, secret fingerprints |
+| `~/.provguard/provenance.json` | File provenance: labeled files (path, SHA-256, labels, writing session, sources); at most 2000 files, 30 days |
 | `~/.provguard/key` | Per-install HMAC key |
 | `~/.provguard/bin/` | The binary the hooks run (add it to your `PATH`) |
 | `~/.provguard/allow/` | Pending blocks and one-time grants (redacted; deleted after 10 minutes) |
@@ -387,6 +389,7 @@ provguard is one layer, not a sandbox. Read [docs/THREAT_MODEL.md](docs/THREAT_M
 - Instruction files that the agent loads by itself are invisible to hooks. At session start provguard checks the ones in the repo root and working folder for hidden text and strong signs of an attack; files that load later, and subtler injections, are not caught. `trusted_repo_owners` and `doctor` add to this.
 - A cloned repo can turn all hooks off through its settings file before any hook runs ([finding F3](docs/FINDINGS.md)). provguard warns when an agent clones such a repo; run `provguard doctor` on a repo you cloned yourself, or use managed settings in teams.
 - The package check reads names from install commands and from Write/Edit calls that add dependencies to a manifest. It does not read manifests changed by a shell command (`echo … >> requirements.txt`), by `git pull`, or by Codex `apply_patch`, and it does not check the dependencies of a package. The lookalike check knows only a built-in list of popular packages, and the Go module proxy gives no download counts. It skips a call when a private registry or mirror is set up (in the command, the environment, `.npmrc`, `pip.conf`, `pyproject.toml`, `.cargo/config.toml`, `GOPROXY`/`GOPRIVATE` or `.gemrc`).
+- File provenance sees only file reads and writes that a hook reports. A program that copies one file into another (a script, a build step) does not pass the labels on, and files over 32 MiB are not tracked.
 - In Cursor, provguard runs only while *Third-Party Imports* is on. Cursor keeps that switch in its own settings, which provguard does not guard.
 - The install scripts check the binary against the release's own `SHA256SUMS`, which catches a broken download, not a compromised release. For releases after v0.5.1 they also check the signed build provenance (`gh attestation verify`) when the GitHub CLI is installed and signed in, and refuse to install a binary that fails it. Without `gh` they say the check was skipped.
 
@@ -394,6 +397,7 @@ provguard is one layer, not a sandbox. Read [docs/THREAT_MODEL.md](docs/THREAT_M
 
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what provguard protects against, and what it does not
 - [docs/BENCHMARK.md](docs/BENCHMARK.md): attacks, false positives, method
+- [docs/PROVENANCE.md](docs/PROVENANCE.md): how labels follow data through files across sessions
 - [docs/FINDINGS.md](docs/FINDINGS.md): facts about agent hooks found while building this
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 

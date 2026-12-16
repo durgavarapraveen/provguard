@@ -22,6 +22,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/label"
 	"github.com/durgavarapraveen/provguard/internal/policy"
 	"github.com/durgavarapraveen/provguard/internal/protect"
+	"github.com/durgavarapraveen/provguard/internal/provenance"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 )
@@ -118,6 +119,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		rec.Profile, rec.Would = cfg.ProfileName(), r.Would
 		if r.Would != policy.None {
 			rec.Rule, rec.Reason = r.Rule, r.Reason
+			rec.Causes = policy.Causes(r.Rule, snap)
 		}
 		if r.Decision == policy.None {
 			return
@@ -609,8 +611,32 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 	rec.Labels = res.Labels()
 	rec.SessionTainted, rec.SessionSensitive = snap.Tainted, snap.Sensitive
 
+	// File provenance: labels that came with files this call read, and
+	// labels this call's writes give to files (after the session update).
+	flow := filesOf(e)
+	var prov *provenance.Store
+	var hits []provenance.Hit
+	var text string
+	if !flow.empty() {
+		if prov, err = provenance.Load(home); err != nil {
+			rec.Error = "provenance: " + err.Error()
+		}
+		text = label.OutputText(e.ToolOutput)
+		var stale []string
+		hits, stale = readHits(prov, flow, e, text)
+		if err := provenance.Drop(home, stale); err != nil {
+			rec.Error = "provenance: " + err.Error()
+		}
+	}
+	state := snap
+	defer func() {
+		if err := recordWrites(home, e, flow, prov, state); err != nil && rec.Error == "" {
+			rec.Error = "provenance: " + err.Error()
+		}
+	}()
+
 	newOwners := len(snap.RepoOwners) > ownersBefore
-	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && !newOwners {
+	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && !newOwners && len(hits) == 0 {
 		// Save a clean session once, so `status` can tell it from one that
 		// no provguard hook has seen ("not tracked").
 		if e.SessionID != "" && !store.Exists(home, e.SessionID) {
@@ -653,10 +679,13 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 				s.AddChunks(key.Chunks(m.Value)...)
 			}
 		}
-		if labels := res.Labels(); len(labels) > 0 {
+		derived := markDerived(s, hits, e, text, now)
+		rec.Labels = append(rec.Labels, derived...)
+		if labels := append(res.Labels(), derived...); len(labels) > 0 {
 			s.AddStep(store.Step{At: now, Event: e.RawEvent, Tool: e.ToolName, Labels: labels})
 		}
 		rec.SessionTainted, rec.SessionSensitive = s.Tainted, s.Sensitive
+		state = s
 		if keyErr != nil {
 			rec.Error = "fingerprint key: " + keyErr.Error()
 		}

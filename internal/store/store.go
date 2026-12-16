@@ -35,6 +35,16 @@ type Source struct {
 	At     time.Time `json:"at"`
 	Tool   string    `json:"tool"`
 	Reason string    `json:"reason"`
+	// Origin: for a label that came through a file (reason "derived:…"),
+	// the session that wrote the file and the sources of its labels.
+	Origin *Origin `json:"origin,omitempty"`
+}
+
+// Origin is where a file's label came from (internal/provenance).
+type Origin struct {
+	Session string    `json:"session"`
+	At      time.Time `json:"at"`
+	Sources []Source  `json:"sources,omitempty"`
 }
 
 // Step is one short history entry.
@@ -303,9 +313,15 @@ func save(home string, s *Session) error {
 	if err != nil {
 		return err
 	}
-	p := path(home, s.ID)
+	return WriteAtomic(path(home, s.ID), b)
+}
+
+// WriteAtomic writes b to p (mode 0600) through a temp file and a rename,
+// so a reader never sees a half-written file.
+func WriteAtomic(p string, b []byte) error {
 	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	err := os.WriteFile(tmp, b, 0o600)
+	if err != nil {
 		return err
 	}
 	// Windows refuses to rename over a file that another hook process is
@@ -323,6 +339,10 @@ func save(home string, s *Session) error {
 	}
 	return nil
 }
+
+// Lock takes the cross-process lock file name (see lock). Call the returned
+// function to release it.
+func Lock(name string) (func(), error) { return lock(name) }
 
 // lock creates name exclusively. It waits up to lockWait and breaks locks
 // older than lockStale (a hook that crashed while holding it).

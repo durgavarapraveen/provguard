@@ -717,3 +717,13 @@ func shellReads(cmd string) []string {
 	}
 	return out
 }
+
+// ShellReads returns the files that the reading commands in cmd print
+// (cat, head, Get-Content, …), as the command names them.
+func ShellReads(cmd string) []string { return shellReads(cmd) }
+
+// OutputText returns the strings of a JSON tool response, joined.
+func OutputText(raw json.RawMessage) string { return outputText(raw) }
+
+// RealLooking drops values that look fake (test placeholders).
+func RealLooking(ms []redact.Match) []redact.Match { return realLooking(ms) }

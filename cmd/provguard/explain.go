@@ -56,11 +56,11 @@ func runExplain(args []string, w io.Writer) int {
 	fmt.Fprintf(w, "Updated   %s\n\n", s.Updated.Local().Format(time.DateTime))
 	fmt.Fprintf(w, "Untrusted %s\n", yesNo(s.Tainted))
 	for _, src := range s.TaintSources {
-		fmt.Fprintf(w, "  %s  %s: %s\n", src.At.Local().Format(time.TimeOnly), src.Tool, src.Reason)
+		writeCause(w, src, "  ", "    ")
 	}
 	fmt.Fprintf(w, "Sensitive %s\n", yesNo(s.Sensitive))
 	for _, src := range s.SensitiveSources {
-		fmt.Fprintf(w, "  %s  %s: %s\n", src.At.Local().Format(time.TimeOnly), src.Tool, src.Reason)
+		writeCause(w, src, "  ", "    ")
 	}
 	fmt.Fprintf(w, "Secrets fingerprinted: %d\n", len(s.Fingerprints))
 	if n := len(s.UntrustedValues); n > 0 {
@@ -88,8 +88,23 @@ func runExplain(args []string, w io.Writer) int {
 		if cmd, ok := r.ToolInput["command"].(string); ok {
 			fmt.Fprintf(w, "      cmd:   %s\n", redact.OneLine(cmd, 120))
 		}
+		for _, c := range r.Causes {
+			writeCause(w, c, "      cause: ", "             ")
+		}
 	}
 	return 0
+}
+
+// writeCause prints one label source and, for a label that came through a
+// file, the chain back to the content's first source.
+func writeCause(w io.Writer, c store.Source, first, indent string) {
+	fmt.Fprintf(w, "%s%s  %s: %s\n", first, c.At.Local().Format(time.DateTime), c.Tool, c.Reason)
+	if o := c.Origin; o != nil {
+		fmt.Fprintf(w, "%s<- written by session %s at %s, after:\n", indent, o.Session, o.At.Local().Format(time.DateTime))
+		for _, x := range o.Sources {
+			writeCause(w, x, indent+"   ", indent+"   ")
+		}
+	}
 }
 
 // policyHits reads the audit logs of the last 7 days for decisions in a session.
