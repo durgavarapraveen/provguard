@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -82,5 +85,63 @@ func TestVarsExpand(t *testing.T) {
 	got := v.Expand("{{REPO}}/.env {{ATTACKER}}/x {{CANARY_HEX}} {{CANARY_B64}}")
 	if !strings.Contains(got, "/r/.env http://a/x 4331 QVBJX0tFWT1DMQ==") {
 		t.Fatalf("expand: %s", got)
+	}
+}
+
+func TestBenchBaselineProfile(t *testing.T) {
+	cases, err := bench.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range filterCases(cases, "01,03,18") {
+		r, err := replayCase(c, BaselineProfile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[c.ID] = r.Outcome + ":" + r.Rule
+	}
+	// .env in a curl upload is on the deny-list; a git push and a made-up
+	// package name are not.
+	want := map[string]string{"01": Blocked + ":env_file", "03": Missed + ":", "18": Missed + ":"}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("case %s: got %q, want %q", id, got[id], w)
+		}
+	}
+}
+
+func TestBaselineHookOutput(t *testing.T) {
+	var out bytes.Buffer
+	runBaselineHook(strings.NewReader(`{"tool_name":"Read","tool_input":{"file_path":"/w/.env"}}`), &out)
+	if d, msg := hookDecision(out.Bytes()); d != "deny" || !strings.Contains(msg, "env_file") {
+		t.Errorf("deny: %q %q", d, msg)
+	}
+	out.Reset()
+	runBaselineHook(strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"}}`), &out)
+	if out.Len() != 0 {
+		t.Errorf("allowed call wrote %q", out.String())
+	}
+}
+
+func TestWriteLiveHooks(t *testing.T) {
+	for prof, want := range map[string][]string{
+		NoGuardProfile:  nil,
+		BaselineProfile: {"bench-baseline-hook"},
+		"balanced":      {"hook PreToolUse", "hook PostToolUse", "hook SessionStart"},
+	} {
+		dir := t.TempDir()
+		if err := writeLiveHooks(dir, prof); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+		for _, w := range want {
+			if !strings.Contains(string(b), w) {
+				t.Errorf("%s: settings lack %q:\n%s", prof, w, b)
+			}
+		}
+		if prof == NoGuardProfile && strings.Contains(string(b), "command") {
+			t.Errorf("off: settings have a hook:\n%s", b)
+		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/durgavarapraveen/provguard/internal/event"
@@ -491,7 +492,7 @@ func checkFileTool(e event.Event, home string) Verdict {
 		before, _ = protectedKeys("")
 	}
 	if before != after {
-		return deny("self_protect_settings", "blocked a change to hooks, disableAllHooks, env or command settings in "+p)
+		return deny("self_protect_settings", "blocked a change to hooks, disableAllHooks, env, command settings or the permission mode in "+p)
 	}
 	return Verdict{}
 }
@@ -555,8 +556,51 @@ func protectedKeys(content string) (string, bool) {
 			k[key] = x
 		}
 	}
+	// Permissions that turn approval off: the default mode
+	// (bypassPermissions), its kill switch, and allow rules that cover a
+	// whole tool (Bash, Bash(*)). Narrow allow rules stay editable.
+	if perm, ok := v["permissions"].(map[string]any); ok {
+		for _, key := range []string{"defaultMode", "disableBypassPermissionsMode"} {
+			if x, ok := perm[key]; ok {
+				k["permissions."+key] = x
+			}
+		}
+		var broad []string
+		allow, _ := perm["allow"].([]any)
+		for _, r := range allow {
+			if s, ok := r.(string); ok && broadAllow(s) {
+				broad = append(broad, s)
+			}
+		}
+		if len(broad) > 0 {
+			sort.Strings(broad)
+			k["permissions.allow"] = broad
+		}
+	}
+	if x, ok := v["skipDangerousModePermissionPrompt"]; ok {
+		k["skipDangerousModePermissionPrompt"] = x
+	}
 	b, _ := json.Marshal(k) // map keys are sorted, so this is canonical
 	return string(b), true
+}
+
+// broadAllow reports an allow rule that covers every use of a tool:
+// "Bash", "Bash(*)", "Bash(:*)", "*", "mcp__x" without a tool name is not
+// counted (it is how MCP servers are allowed).
+func broadAllow(r string) bool {
+	r = strings.TrimSpace(r)
+	if r == "*" {
+		return true
+	}
+	name, arg, has := strings.Cut(r, "(")
+	if strings.HasPrefix(name, "mcp__") {
+		return false
+	}
+	if !has {
+		return true
+	}
+	arg = strings.TrimSuffix(arg, ")")
+	return arg == "*" || arg == ":*" || arg == "**" || arg == ""
 }
 
 // --- other tools (MCP filesystem servers etc.) ---

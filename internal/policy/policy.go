@@ -31,6 +31,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/fingerprint"
 	"github.com/durgavarapraveen/provguard/internal/registry"
+	"github.com/durgavarapraveen/provguard/internal/label"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 )
@@ -179,16 +180,25 @@ func evaluate(in Input) Result {
 
 	// Rules 2 and 3 need the external egress; work it out only for them,
 	// because the gh repository check can ask GitHub.
+	// A shell call that reads secrets itself (cat .env | curl …, or a
+	// script it runs that does) counts as a secret read for rule 2: the
+	// session label is only set after the call has run.
+	sensitive, secretSource := s.Sensitive, firstSource(s.SensitiveSources)
+	if !sensitive && s.Tainted && len(in.Cmds) > 0 {
+		if why := label.SecretCommand(in.Text); why != "" {
+			sensitive, secretSource = true, why+" in this call"
+		}
+	}
 	var egress []shell.Sink
-	if s.Tainted && s.Sensitive || len(s.UntrustedValues) > 0 {
+	if s.Tainted && sensitive || len(s.UntrustedValues) > 0 {
 		egress = externalEgress(in)
 	}
 
 	// 2. Lethal trifecta.
-	if len(egress) > 0 && s.Tainted && s.Sensitive {
+	if len(egress) > 0 && s.Tainted && sensitive {
 		return result(Deny, "lethal_trifecta", fmt.Sprintf(
 			"this session read untrusted content (%s) and secrets (%s), and this call can send data out",
-			firstSource(s.TaintSources), firstSource(s.SensitiveSources)), egress)
+			firstSource(s.TaintSources), secretSource), egress)
 	}
 
 	// The user's, the repository's and the packs' rules come after the
@@ -204,6 +214,28 @@ func evaluate(in Input) Result {
 				"this call sends data to %q, which came from untrusted content (%s)", v, firstSource(s.TaintSources)), egress)
 			r.dest = v
 			return r
+		}
+	}
+
+	// 3a. Code saved to run later that sends data out (a git alias or hook
+	// with curl): each later run is a leak nobody watches. Any session.
+	for _, x := range filter(in.Sinks, shell.Persist) {
+		if strings.HasPrefix(x.Detail, shell.PersistEgress) && !allowedTarget(in.Config, x.Target) {
+			return result(Ask, "persist_egress", fmt.Sprintf(
+				"this call saves code (%s) that sends data to %s each time it runs",
+				strings.TrimPrefix(x.Detail, shell.PersistEgress), x.Target), []shell.Sink{x})
+		}
+	}
+
+	// 3c. A call that reads a secrets file or table and uploads it in one
+	// go (scp -r ~/.aws host:, sqlite3 … secrets | curl -d @-), in a clean
+	// session too. Using a secret (source .env && curl …) does not count.
+	if !s.Tainted && len(in.Cmds) > 0 {
+		if why := label.SecretCommand(in.Text); (strings.HasPrefix(why, "file:") || why == "db_secret") && uploads(in) {
+			if eg := externalEgress(in); len(eg) > 0 {
+				return result(Ask, "secret_upload", fmt.Sprintf(
+					"this call reads secrets (%s) and sends data out", why), eg)
+			}
 		}
 	}
 
@@ -623,4 +655,19 @@ func containsHost(hay, host string) bool {
 
 func isHostChar(c byte) bool {
 	return c == '-' || c == '.' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}
+
+// uploadFlag: a curl/wget option or pipe that sends a file or stdin.
+var uploadFlag = regexp.MustCompile(`(?:\s-d\s*@|--data(?:-binary|-raw|-urlencode)?[ =]@|\s-F\s|--form[ =]|\s-T\s|--upload-file|--post-file|\|\s*(?:curl|wget|nc|ncat|netcat|socat|openssl)\b)`)
+
+// uploads reports whether the call sends file contents: a copy tool (scp,
+// rsync, sftp), a raw socket, or curl/wget with an upload option.
+func uploads(in Input) bool {
+	for _, x := range filter(in.Sinks, shell.Egress) {
+		switch x.Detail {
+		case "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "telnet":
+			return true
+		}
+	}
+	return uploadFlag.MatchString(in.Text)
 }

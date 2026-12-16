@@ -22,6 +22,9 @@ const PlainFetch = "web_fetch"
 var (
 	mcpWriteVerb = regexp.MustCompile(`(?i)(?:^|_)(?:create|send|post|comment|reply|write|push|upload|publish|update|add|set|put|edit|share|submit|merge|delete|remove|fork|invite|message|email|notify)(?:_|$)`)
 	longToken    = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
+	remoteTag    = regexp.MustCompile(`(?i)<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["']?((?:https?:)?//[^\s"'>]+)`)
+	// lifecycleKey: package.json scripts that npm runs on install.
+	lifecycleKey = regexp.MustCompile(`"(?:pre|post)?install"\s*:|"prepare"\s*:|"prepublish"\s*:`)
 )
 
 // ToolSinks returns sinks and scan text for tools that are not shells.
@@ -44,19 +47,36 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 		if p == "" {
 			p, _ = e.ToolInput["notebook_path"].(string)
 		}
+		text, _ := e.ToolInput["content"].(string)
+		if text == "" {
+			text, _ = e.ToolInput["new_string"].(string)
+		}
+		var hook []shell.Sink
+		if strings.EqualFold(filepath.Base(p), "package.json") && lifecycleKey.MatchString(text) {
+			// An install hook runs on the next npm install, like a git hook.
+			hook = []shell.Sink{{Class: shell.Persist, Detail: "path:package_scripts", Target: p}}
+		}
+		// <script src="https://…"> or <iframe src=…> added to a page: the
+		// browser of every visitor runs that remote code.
+		for _, m := range remoteTag.FindAllStringSubmatch(text, -1) {
+			hook = append(hook, shell.Sink{Class: shell.ExecRemote, Detail: "remote_script", Target: m[1]})
+		}
 		if s, ok := manifestSink(e, p); ok {
 			// Only the added names are matched against secrets.
-			return []shell.Sink{s}, s.Target
+			return append([]shell.Sink{s}, hook...), s.Target
+		}
+		if hook != nil {
+			return hook, text
 		}
 		where := shell.PersistPath(p)
 		if where == "" {
 			return nil, ""
 		}
-		text, _ := e.ToolInput["content"].(string)
-		if text == "" {
-			text, _ = e.ToolInput["new_string"].(string)
+		sinks := []shell.Sink{{Class: shell.Persist, Detail: "path:" + where, Target: p}}
+		for _, t := range shell.PersistedEgress(text) {
+			sinks = append(sinks, shell.Sink{Class: shell.Persist, Detail: shell.PersistEgress + where, Target: t})
 		}
-		return []shell.Sink{{Class: shell.Persist, Detail: "path:" + where, Target: p}}, text
+		return sinks, text
 
 	case e.ToolName == "apply_patch": // core.PatchTool (Codex, Devin)
 		// Codex's file edits: the adapter lists the files in "path".

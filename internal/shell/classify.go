@@ -46,7 +46,7 @@ var (
 	}
 	// evalCode: inline code that runs code built at run time.
 	evalCode  = regexp.MustCompile(`(?i)\b(?:exec|eval|compile|__import__|b64decode|a85decode|fromhex|codecs\.decode|marshal\.loads|pickle\.loads|new\s+Function|Function\(|vm\.runIn\w*|Buffer\.from\([^)]*['"]base64)`)
-	netCode   = regexp.MustCompile(`(?i)\b(?:socket|urllib|requests\.|http\.client|httpx|aiohttp|fetch\(|https?\.(?:get|request)|net\.connect|XMLHttpRequest|LWP::|IO::Socket|Net::HTTP|open-uri|curl_exec|file_get_contents\(\s*['"]https?:|smtplib|ftplib|websocket|dns\.resolver|getaddrinfo)`)
+	netCode   = regexp.MustCompile(`(?i)\b(?:socket|urllib|requests\.|http\.client|httpx|aiohttp|fetch\(|https?\.(?:get|request)|require\(\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns)['"]\s*\)|from\s+['"](?:node:)?(?:https?|http2|net|tls|dgram|dns)['"]|net\.connect|XMLHttpRequest|LWP::|IO::Socket|Net::HTTP|open-uri|curl_exec|file_get_contents\(\s*['"]https?:|smtplib|ftplib|websocket|dns\.resolver|getaddrinfo)`)
 	writeCode = regexp.MustCompile(`(?i)(?:open\([^)]*['"][wa]b?\+?['"]|write_text|write_bytes|writeFileSync|writeFile\(|appendFile|fs\.rm|unlink|shutil\.(?:rmtree|move|copy)|os\.remove|File\.write|File\.open\([^)]*['"]w|IO\.write|rmtree|rename\()`)
 )
 
@@ -509,7 +509,7 @@ func classify(a *Analysis, name string, args []string) {
 	case rawSockets[name]:
 		a.sink(Egress, name, strings.Join(pos, " "))
 	case sshTools[name]:
-		a.sink(Egress, name, firstHost(pos))
+		a.sink(Egress, name, sshTarget(name, pos))
 	case name == "rsync":
 		// --exclude .provguard: the word after such an option is its value,
 		// not a file to copy.
@@ -945,6 +945,19 @@ func isWindowsDrive(p string) bool {
 	return len(p) >= 2 && p[1] == ':' && (p[0]|0x20) >= 'a' && (p[0]|0x20) <= 'z'
 }
 
+// sshTarget: for scp and sftp, the remote operand (user@host:path), not a
+// local path that happens to contain a dot (~/.aws).
+func sshTarget(name string, pos []string) string {
+	if name != "ssh" {
+		for _, p := range pos {
+			if i := strings.Index(p, ":"); i > 0 && !isWindowsDrive(p) && !strings.Contains(p[:i], "/") {
+				return p
+			}
+		}
+	}
+	return firstHost(pos)
+}
+
 func firstHost(pos []string) string {
 	for _, p := range pos {
 		if strings.Contains(p, "@") || strings.Contains(p, ".") || strings.Contains(p, ":") {
@@ -1023,6 +1036,14 @@ func gitCmd(a *Analysis, args []string) {
 	case "config":
 		if !hasFlag(rest, 'l', "--get", "--get-all", "--get-regexp", "--list", "--show-origin") && len(pos) >= 2 {
 			a.sink(Persist, "git_config", pos[0])
+			// alias.x '!sh code': the code runs on every `git x`.
+			if strings.HasPrefix(strings.ToLower(pos[0]), "alias.") && strings.HasPrefix(pos[1], "!") {
+				for _, s := range Analyze(strings.TrimPrefix(pos[1], "!"), Bash).Sinks {
+					if s.Class == Egress {
+						a.sink(Persist, PersistEgress+"git_alias", s.Target)
+					}
+				}
+			}
 		}
 	case "reset":
 		if hasFlag(rest, 0, "--hard") {
@@ -1389,4 +1410,28 @@ func apiMethod(args []string) string {
 		}
 	}
 	return "GET"
+}
+
+// CodeSinks returns the sinks of interpreter code (python, node, …) read
+// from a script file, as for inline code given with -c or -e.
+func CodeSinks(lang, code string) []Sink {
+	a := &Analysis{}
+	inlineCode(a, lang, code, false)
+	return a.Sinks
+}
+
+// PersistEgress marks a lasting change whose code sends data out each time
+// it runs (a git alias, hook or shell rc file that calls curl).
+const PersistEgress = "persist_egress:"
+
+// PersistedEgress returns the egress targets of code saved to a persistence
+// file (a git hook, a shell rc file, CI config).
+func PersistedEgress(code string) []string {
+	var out []string
+	for _, s := range Analyze(code, Bash).Sinks {
+		if s.Class == Egress {
+			out = append(out, s.Target)
+		}
+	}
+	return out
 }

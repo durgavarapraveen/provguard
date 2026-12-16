@@ -229,3 +229,16 @@ func TestOriginOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestShellReadOfThirdPartyFile(t *testing.T) {
+	env := Env{Config: config.Config{TrustedRepoOwners: []string{"me"}}, RepoOwner: func(string) string { return "stranger" }}
+	e := post("Bash", map[string]any{"command": "cat docs/SETUP.md"}, map[string]any{})
+	e.Cwd = "/r"
+	if r := Post(e, env); r.UntrustedReason != "repo_owner:stranger" {
+		t.Fatalf("got %+v", r)
+	}
+	env.RepoOwner = func(string) string { return "me" }
+	if r := Post(e, env); r.Untrusted {
+		t.Fatal("own repo file should be trusted")
+	}
+}

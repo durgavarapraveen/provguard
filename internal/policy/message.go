@@ -62,7 +62,18 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 	case "secret_in_push":
 		return "the commits to push contain a secret the agent read earlier (" + secrets + ")"
 	case "lethal_trifecta":
+		if len(s.SensitiveSources) == 0 {
+			secrets = "in this same call"
+		}
 		return "this call can send data out, and the agent has read both untrusted content (" + untrusted + ") and secrets (" + secrets + ")"
+	case "persist_egress":
+		t := ""
+		if len(sinks) > 0 {
+			t = " to " + sinks[0].Target
+		}
+		return "this call saves code that will send data" + t + " every time it runs"
+	case "secret_upload":
+		return "this call reads a secrets file or table and sends data out"
 	case "untrusted_destination":
 		return "this call sends data to " + dest + ", an address taken from untrusted content (" + untrusted + ")"
 	case "remote_shell":

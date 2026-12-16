@@ -102,6 +102,8 @@ func main() {
 		os.Exit(runSessions(os.Args[2:], os.Stdout))
 	case "pkg":
 		os.Exit(runPkg(os.Args[2:], os.Stdout, os.Stderr))
+	case "bench-baseline-hook": // live benchmark only; not in the help
+		os.Exit(runBaselineHook(os.Stdin, os.Stdout))
 	case "mcp":
 		os.Exit(runMCP(os.Stdin, os.Stdout))
 	case "bench":

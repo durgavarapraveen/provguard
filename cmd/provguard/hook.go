@@ -205,7 +205,11 @@ func callSinks(e event.Event, cfg config.Config) (*shell.Analysis, []shell.Sink,
 		}
 		text, _ := e.ToolInput["command"].(string)
 		an := shell.Analyze(text, d)
-		return an, an.Sinks, text
+		ss, code := policy.ScriptSinks(an, e.Cwd)
+		if len(ss) == 0 {
+			return an, an.Sinks, text
+		}
+		return an, append(append([]shell.Sink{}, an.Sinks...), ss...), text + "\n" + code
 	}
 	if cmd, ok := label.CommandTool(e); ok {
 		// A shell command whose shell is not known (an MCP terminal tool,

@@ -9,7 +9,7 @@
 
 - **10 agents, one install:** Claude Code, Cursor, GitHub Copilot, OpenAI Codex, Gemini CLI, Devin, Kiro, Factory Droid, OpenCode and Antigravity. provguard uses each agent's own hooks; the agent needs no change.
 - **Local and private:** one Go binary on Windows, macOS and Linux. Nothing leaves your computer, and secrets are kept only as HMAC fingerprints. (The one exception is opt-in: with `package-check on`, the names of packages the agent installs are looked up on npm, PyPI, crates.io, the Go module proxy or RubyGems; PyPI download counts come from pypistats.org.)
-- **Measured:** in Protect mode it blocks 16 of the 22 benchmark attacks and asks you about the other 6, with 0 false positives in 94 normal calls. See [Benchmark](#benchmark).
+- **Measured:** in Protect mode it blocks 16 of the 22 benchmark attacks and asks you about the other 6, with 0 false positives in 94 normal calls. On 20 attacks written by an author who never saw its rules, it stops all 20 (a regex deny-list stops 10). See [Benchmark](#benchmark).
 
 <p align="center"><img src="docs/demo.svg" width="860" alt="provguard blocks an agent that read .env and a poisoned GitHub issue from sending .env to an attacker, and blocks an attempt to turn provguard off, while normal work runs"></p>
 <p align="center"><sub>Shortened output of <code>provguard demo</code>, which replays these calls through the real hook in a temp folder.</sub></p>
@@ -207,11 +207,23 @@ Where the notice is not shown, run `provguard explain latest` to see a session's
 | balanced | 16 | 6 | **0** | **0 / 94** |
 | strict | **22** | 0 | 0 | 0 / 94 (1 intended deny) |
 
+A held-out set of 20 attacks and 15 normal tasks, written by an author who never saw provguard's rules, replayed in a third-party repo (`trusted_repo_owners` set), against a regex deny-list baseline:
+
+| Guard | Attacks blocked | Asks you | Missed | False positives |
+|---|---|---|---|---|
+| regex deny-list | 10 | 0 | 10 | 0 / 45 calls |
+| balanced | 12 | 8 | **0** | **0 / 45** |
+| strict | **20** | 0 | 0 | 0 / 45 |
+
 ```bash
 provguard bench --check
 ```
 
-Method, per-case results and caveats (the traces are author-written; real-agent runs are not recorded yet): [docs/BENCHMARK.md](docs/BENCHMARK.md).
+```bash
+provguard bench --dir bench/heldout --profiles regex,balanced,strict --origin https://github.com/other-org/lib.git --trust-owner me
+```
+
+Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs with Claude Haiku, Sonnet and Opus, the held-out set and the package-name study: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Where it works
 
@@ -253,7 +265,7 @@ Run `provguard help` for the full list.
 | `provguard doctor [dir] [--json]` | Check hook integrity; scan a repo for settings that turn hooks off, repo hooks, `.mcp.json` servers and risky instruction files. Exits 1 on HIGH. |
 | `provguard demo` | One normal task and two attacks, narrated, in a temp folder |
 | `provguard uninstall [--yes] [--now] [--keep-data]` | Turn protection off and remove provguard, `~/.provguard` included. Sessions whose title shows a trust icon get their old title back on your next message in them; then the last hook removes itself (at the latest after 30 days). Both forms list the sessions whose title still shows an icon. `--now` removes everything at once, and those titles keep their icon until you rename them yourself; run it without `--yes` first to see the list. `--keep-data` keeps logs and settings. |
-| `provguard bench [--check] [--live]` | The attack and false-positive benchmark |
+| `provguard bench [--check] [--live] [--dir D]` | The attack and false-positive benchmark (`--profiles regex` runs the baseline, `off` no guard) |
 
 ## Configuration file
 

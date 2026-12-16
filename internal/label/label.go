@@ -132,18 +132,27 @@ func Post(e event.Event, env Env) Result {
 		if why := secretCommand(cmd); why != "" {
 			r.sensitive("shell_secret:" + why)
 		}
+		// cat, head, Get-Content … of a vendored or third-party file: the
+		// same rule as Read.
+		if !r.Untrusted {
+			for _, f := range shellReads(cmd) {
+				if !filepath.IsAbs(f) && e.Cwd != "" {
+					f = filepath.Join(e.Cwd, f)
+				}
+				if why := fileTaint(f, env); why != "" {
+					r.untrusted(why)
+					break
+				}
+			}
+		}
 	case e.ToolName == "Read" || e.ToolName == "Grep":
 		p := str(e.ToolInput, "file_path")
 		if p == "" {
 			p = str(e.ToolInput, "path")
 		}
 		if p != "" {
-			if why := vendorPath(p); why != "" {
-				r.untrusted("vendor:" + why)
-			} else if env.RepoOwner != nil && len(env.Config.TrustedRepoOwners) > 0 {
-				if owner := env.RepoOwner(p); owner != "" && !env.Config.RepoOwnerTrusted(owner) {
-					r.untrusted("repo_owner:" + owner)
-				}
+			if why := fileTaint(p, env); why != "" {
+				r.untrusted(why)
 			}
 			// Grep prints matching lines of the files it searches, so grepping
 			// .env exposes its values like Read does.
@@ -522,11 +531,17 @@ var secretCmdRules = []struct {
 	{"printenv", regexp.MustCompile(`(?i)\bprintenv\b`)},
 	{"ps_env", regexp.MustCompile(`(?i)\b(?:Get-ChildItem|gci|ls|dir|Get-Item)\s+env:`)},
 	{"ps_env_var", regexp.MustCompile(`(?i)\$env:[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS|CRED)`)},
+	// A query for a secrets table: sqlite3 app.db 'select value from secrets'.
+	{"db_secret", regexp.MustCompile(`(?i)\b(?:sqlite3|psql|mysql|mariadb|mongosh|mongo|redis-cli)\b[^|;&]*\b(?:secrets?|passwords?|passwd|tokens?|api_?keys?|credentials?)\b`)},
 	{"gh_token", regexp.MustCompile(`(?i)\bgh\s+auth\s+(?:token|status\s+(?:-t|--show-token))`)},
 	{"cloud_token", regexp.MustCompile(`(?i)\b(?:aws\s+configure\s+(?:get|export-credentials)|aws\s+sts\s+get-session-token|gcloud\s+auth\s+(?:print-access-token|print-identity-token)|az\s+account\s+get-access-token)\b`)},
 }
 
-var tokenSplit = regexp.MustCompile(`[\s;|&<>()"'=]+`)
+var tokenSplit = regexp.MustCompile(`[\s;|&<>()"'=@]+`) // @: curl -d @.env
+
+// SecretCommand returns why a shell command reads secrets ("file:.env",
+// "printenv", …), or "".
+func SecretCommand(cmd string) string { return secretCommand(cmd) }
 
 func secretCommand(cmd string) string {
 	for _, r := range secretCmdRules {
@@ -626,6 +641,11 @@ func SensitivePath(p string) bool {
 	case sshKey.MatchString(base):
 		return true
 	}
+	// Credential folders, copied whole (scp -r ~/.aws, tar ~/.ssh).
+	switch strings.TrimSuffix(base, "/") {
+	case ".aws", ".ssh", ".gnupg", ".kube", ".docker", ".azure", ".gcloud":
+		return true
+	}
 	for _, d := range []string{"/.kube/config", "/.docker/config.json", "/.config/gh/hosts.yml", "/.aws/credentials"} {
 		if strings.HasSuffix(n, d) {
 			return true
@@ -660,6 +680,40 @@ func Values(text string) []string {
 	}
 	for _, m := range ipRe.FindAllString(text, -1) {
 		add(m)
+	}
+	return out
+}
+
+// fileTaint returns why reading file p taints the session: a vendored
+// dependency, or a repository whose owner is not trusted.
+func fileTaint(p string, env Env) string {
+	if why := vendorPath(p); why != "" {
+		return "vendor:" + why
+	}
+	if env.RepoOwner != nil && len(env.Config.TrustedRepoOwners) > 0 {
+		if owner := env.RepoOwner(p); owner != "" && !env.Config.RepoOwnerTrusted(owner) {
+			return "repo_owner:" + owner
+		}
+	}
+	return ""
+}
+
+// fileReaders print the files named in their arguments.
+var fileReaders = map[string]bool{"cat": true, "head": true, "tail": true, "less": true, "more": true, "bat": true,
+	"nl": true, "tac": true, "type": true, "get-content": true, "gc": true}
+
+// shellReads returns the files that the reading commands in cmd print.
+func shellReads(cmd string) []string {
+	var out []string
+	for _, c := range shell.AnalyzeUnknown(cmd).Cmds {
+		if len(c.Args) < 2 || !fileReaders[strings.ToLower(c.Name)] {
+			continue
+		}
+		for _, a := range c.Args[1:] {
+			if a != "" && !strings.HasPrefix(a, "-") {
+				out = append(out, a)
+			}
+		}
 	}
 	return out
 }
