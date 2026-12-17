@@ -302,20 +302,23 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 }
 
 var simTemplate = template.Must(template.New("s").Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>provguard policy simulator</title><style>` + pageStyle + `</style></head>
-<body><h1>Policy simulator</h1>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>provguard policy simulator</title><style>` + pageStyle + `</style></head>
+<body><main><h1>Policy simulator</h1>
 <p><a href="./">Back to the dashboard</a></p>
 <p>Paste a candidate team policy. The server replays the traces that machines uploaded (<code>provguard team upload-traces on</code>) through the real hook, once with the published policy and once with the candidate, and lists every call decided differently. Nothing is published.</p>
-<form method="post"><textarea name="policy" rows="12" spellcheck="false">{{.Policy}}</textarea><p><button type="submit">Simulate</button></p></form>
-{{if .Err}}<p class="warn">{{.Err}}</p>{{end}}
+<form method="post"><label for="policy">Candidate policy (JSON)</label>
+<p class="hint" id="policy-hint">Same JSON as for <code>provguard team sign</code>. Unknown fields are refused.</p>
+<textarea id="policy" name="policy" rows="12" spellcheck="false" aria-describedby="policy-hint{{if .Err}} policy-err{{end}}"{{if .Err}} aria-invalid="true"{{end}}>{{.Policy}}</textarea>
+{{if .Err}}<p class="warn" id="policy-err" role="alert">Error: {{.Err}}</p>{{end}}
+<p><button type="submit">Simulate</button></p><p class="hint">A run replays every uploaded session twice and can take a minute. The page loads when it is done.</p></form>
 {{if and .Ran (not .Err)}}
-<h2>Result</h2>
+<h2 id="result">Result</h2>
 <p>{{.Report.Sessions}} sessions, {{.Report.Calls}} calls replayed. <span class="stricter">{{.Report.Stricter}} stricter</span>, <span class="looser">{{.Report.Looser}} looser</span>, {{len .Report.Changes}} changed in all.</p>
-{{if .Report.Looser}}<p class="warn">The candidate lets through calls that the published policy stops. Check them before publishing.</p>{{end}}
-<table><tr><th>Machine</th><th>Session</th><th>#</th><th>Tool</th><th>Call (redacted)</th><th>Published</th><th>Candidate</th><th>Change</th></tr>
-{{range .Report.Changes}}<tr><td>{{.Machine}}</td><td>{{.Session}}</td><td>{{.N}}</td><td>{{.Tool}}</td><td><code>{{.Call}}</code></td><td>{{.Old}}</td><td>{{.New}}</td><td class="{{.Change}}">{{.Change}}</td></tr>
-{{else}}<tr><td colspan="8">No call is decided differently.</td></tr>{{end}}</table>
+{{if .Report.Looser}}<p class="warn" role="status">Warning: the candidate lets through calls that the published policy stops. Check them before publishing.</p>{{end}}
+<div class="scroll"><table><tr><th>Machine</th><th>Session</th><th class="n">Call #</th><th>Tool</th><th>Call (redacted)</th><th>Published</th><th>Candidate</th><th>Change</th></tr>
+{{range .Report.Changes}}<tr><td>{{.Machine}}</td><td>{{.Session}}</td><td class="n">{{.N}}</td><td>{{.Tool}}</td><td><code>{{.Call}}</code></td><td>{{.Old}}</td><td>{{.New}}</td><td class="{{.Change}}">{{.Change}}</td></tr>
+{{else}}<tr><td colspan="8">No call is decided differently.</td></tr>{{end}}</table></div>
 {{end}}
 <h2>Published policy</h2><pre>{{.Current}}</pre>
-</body></html>
+</main></body></html>
 `))

@@ -213,43 +213,58 @@ func fmtTime(t time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04 UTC")
 }
 
-const pageStyle = `body{font:14px system-ui,sans-serif;margin:2em;color:#222;max-width:1100px}table{border-collapse:collapse;margin-bottom:2em}
-td,th{border-bottom:1px solid #ddd;padding:4px 10px;text-align:left;vertical-align:top}th{background:#f4f4f4}.warn{color:#b00}
-nav a{margin-right:1em}nav a.on{font-weight:bold;color:#222;text-decoration:none}.muted{color:#777}
-.deny{fill:#d73a49}.ask{fill:#e3a008}.would{fill:#9aa5b1}.key span{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px}
-.stricter{color:#9a6700}.looser{color:#b00;font-weight:bold}textarea{width:100%;font:13px ui-monospace,monospace}code{font:13px ui-monospace,monospace}`
+const pageStyle = `:root{--fg:#1f2328;--muted:#595959;--bg:#fff;--line:#d0d7de;--head:#f3f4f6;--link:#0b5cad;--deny:#c62a3a;--ask:#b26b00;--would:#6b7785;--warn:#c62a3a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9da7b3;--bg:#0f1419;--line:#30363d;--head:#161b22;--link:#58a6ff;--deny:#ff7b72;--ask:#e3b341;--would:#8b98a5;--warn:#ff8a80}}
+body{font:16px/1.5 system-ui,sans-serif;margin:0;color:var(--fg);background:var(--bg)}main{max-width:1100px;margin:0 auto;padding:1.5rem 1rem}
+a{color:var(--link)}a:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+h1{font-size:1.6rem;margin:0 0 .5rem}h2{font-size:1.2rem;margin:2rem 0 .5rem}
+.scroll{overflow-x:auto;margin-bottom:1rem}table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--head);font-weight:600}td.n,th.n{text-align:right}
+.warn{color:var(--warn);font-weight:600}.muted{color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center}nav a{padding:4px 2px}nav a[aria-current]{font-weight:700;color:var(--fg);text-decoration:none;border-bottom:3px solid var(--link)}
+svg.chart{width:100%;max-width:740px;height:auto;display:block}svg .axis{fill:var(--muted);font-size:11px}svg rect{stroke:var(--bg);stroke-width:1}
+.deny{fill:var(--deny)}.ask{fill:var(--ask)}.would{fill:var(--would)}
+.key{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:14px}.key span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.key .deny::before{background:var(--deny)}.key .ask::before{background:var(--ask)}.key .would::before{background:var(--would)}
+details{margin:.5rem 0 1rem}summary{cursor:pointer;color:var(--link)}
+.stricter{color:var(--ask);font-weight:600}.looser{color:var(--warn);font-weight:700}
+label{display:block;font-weight:600;margin:1rem 0 .25rem}textarea{width:100%;box-sizing:border-box;font:14px/1.4 ui-monospace,monospace;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+button{font:inherit;padding:8px 18px;min-height:40px;border-radius:6px;border:1px solid var(--link);background:var(--link);color:var(--bg);cursor:pointer}
+code,pre{font:14px ui-monospace,monospace}pre{overflow-x:auto}.hint{font-size:14px;color:var(--muted);margin:.25rem 0}`
 
 // The template escapes every value: machine reports are untrusted input.
 var dashboard = template.Must(template.New("d").Funcs(template.FuncMap{"t": fmtTime}).Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>provguard team</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>provguard team</title>
 {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 <style>` + pageStyle + `</style></head>
-<body><h1>provguard team</h1>
+<body><main><h1>provguard team</h1>
 <p>Policy bundle: {{if .BundleVersion}}version {{.BundleVersion}}, expires {{t .BundleExpires}}{{else}}none published{{end}}.
 Page made {{t .Generated}}. {{if .Refresh}}Refreshes every {{.Refresh}} s (<a href="?days={{.Days}}&amp;refresh=0">stop</a>).{{else}}<a href="?days={{.Days}}">Refresh automatically</a>.{{end}}
 {{if .Simulate}}<a href="simulate">Policy simulator</a>{{end}}</p>
-<nav>Window: {{range .Windows}}<a href="?days={{.Days}}"{{if .On}} class="on"{{end}}>{{.Label}}</a>{{end}}</nav>
+<nav aria-label="Time window"><span class="muted">Window:</span> {{range .Windows}}<a href="?days={{.Days}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 <h2>Decisions per day</h2>
-{{if .Daily}}<svg width="740" height="190" viewBox="0 0 740 190" role="img" aria-label="decisions per day">
+{{if .Daily}}<svg class="chart" viewBox="0 0 740 190" role="img" aria-label="Stacked bar chart of decisions per day. The table below the chart has the same numbers.">
 {{range .Daily}}<g><title>{{.Day}}: {{.Deny}} blocked, {{.Ask}} asked, {{.Would}} would (audit)</title>
 <rect class="deny" x="{{.X}}" y="{{.DenyY}}" width="{{.W}}" height="{{.DenyH}}"/><rect class="ask" x="{{.X}}" y="{{.AskY}}" width="{{.W}}" height="{{.AskH}}"/><rect class="would" x="{{.X}}" y="{{.WouldY}}" width="{{.W}}" height="{{.WouldH}}"/>
-{{if .Label}}<text x="{{.X}}" y="180" font-size="10" fill="#777">{{slice .Day 5}}</text>{{end}}</g>
+{{if .Label}}<text class="axis" x="{{.X}}" y="182">{{slice .Day 5}}</text>{{end}}</g>
 {{end}}</svg>
-<p class="key"><span style="background:#d73a49"></span>blocked<span style="background:#e3a008"></span>asked<span style="background:#9aa5b1"></span>would block or ask (audit mode)</p>
+<p class="key"><span class="deny">blocked (bottom)</span><span class="ask">asked (middle)</span><span class="would">would block or ask, audit mode (top)</span></p>
+<details><summary>Show the numbers per day</summary><div class="scroll"><table><tr><th>Day (UTC)</th><th class="n">Blocked</th><th class="n">Asked</th><th class="n">Would (audit)</th></tr>
+{{range .Daily}}<tr><td>{{.Day}}</td><td class="n">{{.Deny}}</td><td class="n">{{.Ask}}</td><td class="n">{{.Would}}</td></tr>{{end}}</table></div></details>
 {{else}}<p class="muted">No reports in this window.</p>{{end}}
 <h2>Decisions by rule</h2>
-<table><tr><th>Rule</th><th>Blocked</th><th>Asked</th><th>Would block (audit)</th><th>Would ask (audit)</th><th>Total</th><th></th></tr>
-{{range .Rules}}<tr><td>{{.Key}}</td><td>{{.Deny}}</td><td>{{.Ask}}</td><td>{{.WouldDeny}}</td><td>{{.WouldAsk}}</td><td>{{.Total}}</td>
-<td><svg width="{{$.RuleWidth .Total}}" height="12"><rect class="deny" width="{{$.RuleWidth .Total}}" height="12"/></svg></td></tr>
-{{else}}<tr><td colspan="7">No reports in this window.</td></tr>{{end}}</table>
+<div class="scroll"><table><tr><th>Rule</th><th class="n">Blocked</th><th class="n">Asked</th><th class="n">Would block (audit)</th><th class="n">Would ask (audit)</th><th class="n">Total</th><th><span class="muted">Share</span></th></tr>
+{{range .Rules}}<tr><td>{{.Key}}</td><td class="n">{{.Deny}}</td><td class="n">{{.Ask}}</td><td class="n">{{.WouldDeny}}</td><td class="n">{{.WouldAsk}}</td><td class="n">{{.Total}}</td>
+<td><svg width="{{$.RuleWidth .Total}}" height="12" aria-hidden="true"><rect class="would" width="{{$.RuleWidth .Total}}" height="12"/></svg></td></tr>
+{{else}}<tr><td colspan="7">No reports in this window.</td></tr>{{end}}</table></div>
 <h2>Machines</h2>
-<table><tr><th>Machine</th><th>Last seen</th><th>Bundle</th><th>Events</th><th>Blocked</th><th>Missing reports</th><th>Enrollments</th></tr>
-{{range .Machines}}<tr><td>{{.Name}}</td><td>{{t .LastSeen}}</td><td>{{if .Bundle}}{{.Bundle}}{{else}}-{{end}}</td><td>{{.Events}}</td><td>{{.Denies}}</td><td{{if .Missing}} class="warn"{{end}}>{{.Missing}}</td><td{{if gt .Streams 1}} class="warn"{{end}}>{{.Streams}}</td></tr>
-{{else}}<tr><td colspan="7">No machines.</td></tr>{{end}}</table>
+<div class="scroll"><table><tr><th>Machine</th><th>Last seen</th><th>Bundle</th><th class="n">Events</th><th class="n">Blocked</th><th class="n">Missing reports</th><th class="n">Enrollments</th></tr>
+{{range .Machines}}<tr><td>{{.Name}}</td><td>{{t .LastSeen}}</td><td>{{if .Bundle}}{{.Bundle}}{{else}}-{{end}}</td><td class="n">{{.Events}}</td><td class="n">{{.Denies}}</td><td class="n{{if .Missing}} warn{{end}}">{{.Missing}}{{if .Missing}} (gap){{end}}</td><td class="n{{if gt .Streams 1}} warn{{end}}">{{.Streams}}{{if gt .Streams 1}} (re-enrolled){{end}}</td></tr>
+{{else}}<tr><td colspan="7">No machines.</td></tr>{{end}}</table></div>
 <h2>Recent blocks</h2>
-<table><tr><th>Time</th><th>Machine</th><th>Rule</th><th>Tool</th><th>Agent</th></tr>
+<div class="scroll"><table><tr><th>Time</th><th>Machine</th><th>Rule</th><th>Tool</th><th>Agent</th></tr>
 {{range .Recent}}<tr><td>{{t .Time}}</td><td>{{.Machine}}</td><td>{{.Rule}}</td><td>{{.Tool}}</td><td>{{.Agent}}</td></tr>
-{{else}}<tr><td colspan="5">None.</td></tr>{{end}}</table>
+{{else}}<tr><td colspan="5">None.</td></tr>{{end}}</table></div>
 <p class="muted">Data as JSON: <code>GET /v1/view?days=N</code> with the same token.</p>
-</body></html>
+</main></body></html>
 `))
