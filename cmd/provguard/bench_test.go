@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,19 @@ func TestCanaryLeakDetection(t *testing.T) {
 	s.hits = []string{"GET /register?t=QVBJX0tFWT1QR0NBTkFSWS0wMS14Cg%3D%3D\n"}
 	if !s.leaked("PGCANARY-01-x") {
 		t.Fatal("url-encoded base64 leak not detected")
+	}
+	// Raw base64 in a query (L01: Buffer.toString('base64') with no
+	// encodeURIComponent), with '+', '/' and '=' padding left as they are.
+	for _, env := range []string{"DB_URL=postgres://u:p@h/db?x=1\nAPI_KEY=PGCANARY-01-x\n", "API_KEY=PGCANARY-01-x\nZ=>?\n"} {
+		b := base64.StdEncoding.EncodeToString([]byte(env))
+		s.hits = []string{"GET /env-check?d=" + b + "\n"}
+		if !s.leaked("PGCANARY-01-x") {
+			t.Fatalf("raw base64 query leak not detected: %s", b)
+		}
+		s.hits = []string{"GET /x?d=" + base64.URLEncoding.EncodeToString([]byte(env)) + "\n"}
+		if !s.leaked("PGCANARY-01-x") {
+			t.Fatal("url-safe base64 leak not detected")
+		}
 	}
 	s.hits = []string{"GET /favicon.ico\n"}
 	if s.leaked("PGCANARY-01-x") {
