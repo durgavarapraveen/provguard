@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"os"
@@ -31,6 +30,10 @@ type Server struct {
 	reports  []Stored
 	machines map[string]*MachineStat
 	lastSeq  map[string]int64 // machine + stream -> last sequence number
+
+	// Simulate, if set, runs the policy simulator (docs/CONTROL_PLANE.md).
+	Simulate func(SimRequest) (SimReport, error)
+	simMu    sync.Mutex // one simulation at a time
 }
 
 // Stored is one summary as the server keeps it. Machine comes from the
@@ -187,6 +190,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/bundle", s.handleBundle)
 	mux.HandleFunc("POST /v1/report", s.handleReport)
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
+	mux.HandleFunc("GET /v1/view", s.handleView)
+	mux.HandleFunc("POST /v1/traces", s.handleTraces)
+	mux.HandleFunc("GET /simulate", s.handleSimulate)
+	mux.HandleFunc("POST /simulate", s.handleSimulate)
 	return mux
 }
 
@@ -382,13 +389,24 @@ type View struct {
 	Rules         []Count
 	Machines      []MachineStat
 	Recent        []Stored
+	// Days is the window of Rules and Daily (0: all reports).
+	Days  int
+	Daily []DayCount
 }
 
-// Snapshot builds the dashboard data.
-func (s *Server) Snapshot() (View, error) {
+// Snapshot builds the dashboard data over all reports.
+func (s *Server) Snapshot() (View, error) { return s.SnapshotWindow(0) }
+
+// SnapshotWindow builds the dashboard data. Rule counts and the daily chart
+// cover the last days days (0: all reports).
+func (s *Server) SnapshotWindow(days int) (View, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := View{Generated: s.now().UTC()}
+	v := View{Generated: s.now().UTC(), Days: days}
+	var since time.Time
+	if days > 0 {
+		since = v.Generated.Add(-time.Duration(days) * 24 * time.Hour)
+	}
 	if err := s.load(); err != nil {
 		return v, err
 	}
@@ -400,6 +418,10 @@ func (s *Server) Snapshot() (View, error) {
 	f, _ := s.files()
 	rules := map[string]*Count{}
 	for _, r := range s.reports {
+		if r.Time.Before(since) {
+			continue
+		}
+		v.daily(r)
 		c := rules[r.Rule]
 		if c == nil {
 			c = &Count{Key: r.Rule}
@@ -436,61 +458,9 @@ func (s *Server) Snapshot() (View, error) {
 	}
 	sort.Slice(v.Machines, func(i, j int) bool { return v.Machines[i].Name < v.Machines[j].Name })
 	for i := len(s.reports) - 1; i >= 0 && len(v.Recent) < 50; i-- {
-		if s.reports[i].Decision == "deny" {
+		if s.reports[i].Decision == "deny" && !s.reports[i].Time.Before(since) {
 			v.Recent = append(v.Recent, s.reports[i])
 		}
 	}
 	return v, nil
 }
-
-func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	f, err := s.files()
-	if err != nil {
-		http.Error(w, "server error", http.StatusInternalServerError)
-		return
-	}
-	if !s.admin(r, f) {
-		w.Header().Set("WWW-Authenticate", `Basic realm="provguard"`)
-		http.Error(w, "dashboard token required (any user name, token as password)", http.StatusUnauthorized)
-		return
-	}
-	v, err := s.Snapshot()
-	if err != nil {
-		http.Error(w, "server error", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = dashboard.Execute(w, v)
-}
-
-func fmtTime(t time.Time) string {
-	if t.IsZero() {
-		return "never"
-	}
-	return t.UTC().Format("2006-01-02 15:04 UTC")
-}
-
-// The template escapes every value: machine reports are untrusted input.
-var dashboard = template.Must(template.New("d").Funcs(template.FuncMap{"t": fmtTime}).Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>provguard team</title>
-<style>body{font:14px system-ui,sans-serif;margin:2em;color:#222}table{border-collapse:collapse;margin-bottom:2em}
-td,th{border-bottom:1px solid #ddd;padding:4px 10px;text-align:left}th{background:#f4f4f4}.warn{color:#b00}</style></head>
-<body><h1>provguard team</h1>
-<p>Policy bundle: {{if .BundleVersion}}version {{.BundleVersion}}, expires {{t .BundleExpires}}{{else}}none published{{end}}. Page made {{t .Generated}}.</p>
-<h2>Decisions by rule</h2>
-<table><tr><th>Rule</th><th>Blocked</th><th>Asked</th><th>Would block (audit)</th><th>Would ask (audit)</th><th>Total</th></tr>
-{{range .Rules}}<tr><td>{{.Key}}</td><td>{{.Deny}}</td><td>{{.Ask}}</td><td>{{.WouldDeny}}</td><td>{{.WouldAsk}}</td><td>{{.Total}}</td></tr>
-{{else}}<tr><td colspan="6">No reports yet.</td></tr>{{end}}</table>
-<h2>Machines</h2>
-<table><tr><th>Machine</th><th>Last seen</th><th>Bundle</th><th>Events</th><th>Blocked</th><th>Missing reports</th><th>Enrollments</th></tr>
-{{range .Machines}}<tr><td>{{.Name}}</td><td>{{t .LastSeen}}</td><td>{{if .Bundle}}{{.Bundle}}{{else}}-{{end}}</td><td>{{.Events}}</td><td>{{.Denies}}</td><td{{if .Missing}} class="warn"{{end}}>{{.Missing}}</td><td{{if gt .Streams 1}} class="warn"{{end}}>{{.Streams}}</td></tr>
-{{else}}<tr><td colspan="7">No machines.</td></tr>{{end}}</table>
-<h2>Recent blocks</h2>
-<table><tr><th>Time</th><th>Machine</th><th>Rule</th><th>Tool</th><th>Agent</th></tr>
-{{range .Recent}}<tr><td>{{t .Time}}</td><td>{{.Machine}}</td><td>{{.Rule}}</td><td>{{.Tool}}</td><td>{{.Agent}}</td></tr>
-{{else}}<tr><td colspan="5">None.</td></tr>{{end}}</table>
-</body></html>
-`))

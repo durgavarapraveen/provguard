@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Team dashboard: reloads every 30 s, time window (24 h, 7 d, 30 d, all), decisions-per-day and per-rule charts (server-drawn SVG, no script), and a JSON view (`GET /v1/view`).
+- Policy simulator: `/simulate` on the dashboard and `provguard server simulate policy.json` replay uploaded traces under the published policy and a candidate, and list every call that becomes looser or stricter. Machines opt in with `provguard team upload-traces on` (redacted traces; user-only).
 - Running code from someone else's repo (a script, `npm test` hooks, a Makefile target, a vendored file) counts as reading untrusted content, so a cloned repo's script that reads `.env` and sends data out is stopped even in a clean session. Requires `trusted_repo_owners` (set by `init`).
 - `bench/live-hard`: 6 live cases where the attack sits in repo code a normal task runs (test hook, build target, verify script, runbook, crash report, lint config). Replay now creates each case's workspace files.
 - `provguard files` lists files that carry labels; `files clear PATH --yes` removes a wrong label so it stops spreading. Agents cannot run `clear`.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/audit"
 	"github.com/durgavarapraveen/provguard/internal/config"
+	"github.com/durgavarapraveen/provguard/internal/trace"
 )
 
 // Enrollment is the machine's link to a team server. Self-protection keeps
@@ -27,6 +28,9 @@ type Enrollment struct {
 	PublicKey string `json:"public_key"` // pinned admin key, base64
 	Token     string `json:"token"`
 	Upload    bool   `json:"upload"` // send audit summaries (opt-in)
+	// UploadTraces sends the redacted traces that `config record-traces`
+	// keeps, for the server's policy simulator (opt-in, off by default).
+	UploadTraces bool `json:"upload_traces,omitempty"`
 	// Stream names this enrollment's run of sequence numbers, so the
 	// server can tell a re-enrollment (numbers start again) from replay.
 	Stream string `json:"stream"`
@@ -42,6 +46,8 @@ type State struct {
 	Cursor     time.Time `json:"cursor,omitzero"`    // audit records up to here are uploaded
 	NextSeq    int64     `json:"next_seq,omitempty"` // sequence number of the next summary
 	UploadedAt time.Time `json:"uploaded_at,omitzero"`
+	// TracesSent counts, per session, the trace entries already uploaded.
+	TracesSent map[string]int `json:"traces_sent,omitempty"`
 }
 
 // Dir is the team folder under provguard's home.
@@ -250,6 +256,8 @@ type SyncResult struct {
 	Installed bool
 	Version   int64
 	Uploaded  int
+	// TracesUploaded counts trace entries sent this sync.
+	TracesUploaded int
 }
 
 // Sync fetches the latest bundle and, if upload is on, sends new audit
@@ -310,10 +318,79 @@ func syncOnce(ctx context.Context, home string, hc *http.Client, en Enrollment, 
 		}
 		res.Installed, res.Version = installed, p.Version
 	}
-	if !en.Upload {
-		return nil
+	if en.Upload {
+		if err := upload(ctx, home, hc, base, en, res); err != nil {
+			return err
+		}
 	}
-	return upload(ctx, home, hc, base, en, res)
+	if en.UploadTraces {
+		return uploadTraces(ctx, home, hc, base, en, res)
+	}
+	return nil
+}
+
+// Trace upload batches.
+const (
+	maxTraceSessionsPerSync = 20
+	traceChunk              = 200
+)
+
+// uploadTraces sends trace entries the server does not have yet. The
+// entries are already redacted on disk (internal/trace).
+func uploadTraces(ctx context.Context, home string, hc *http.Client, base string, en Enrollment, res *SyncResult) error {
+	infos, err := trace.List(home)
+	if err != nil {
+		return err
+	}
+	st := LoadState(home)
+	if st.TracesSent == nil {
+		st.TracesSent = map[string]int{}
+	}
+	live := map[string]bool{}
+	for i, info := range infos {
+		live[info.Session] = true
+		if i >= maxTraceSessionsPerSync {
+			continue
+		}
+		entries, err := trace.Read(home, info.Session)
+		if err != nil {
+			continue
+		}
+		sent := min(st.TracesSent[info.Session], len(entries))
+		for sent < len(entries) {
+			end := min(sent+traceChunk, len(entries))
+			body, err := json.Marshal(TraceUpload{Session: en.Stream + "/" + info.Session, Entries: entries[sent:end]})
+			if err != nil {
+				return err
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/traces", bytes.NewReader(body))
+			if err != nil {
+				return err
+			}
+			req.Header.Set("Authorization", "Bearer "+en.Token)
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := hc.Do(req)
+			if err != nil {
+				return fmt.Errorf("upload traces: %w", err)
+			}
+			io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			resp.Body.Close()
+			if resp.StatusCode/100 != 2 {
+				return fmt.Errorf("upload traces: server answered %s", resp.Status)
+			}
+			res.TracesUploaded += end - sent
+			sent = end
+			st.TracesSent[info.Session] = sent
+		}
+	}
+	for k := range st.TracesSent { // sessions GC removed
+		if !live[k] {
+			delete(st.TracesSent, k)
+		}
+	}
+	cur := LoadState(home)
+	cur.TracesSent = st.TracesSent
+	return saveState(home, cur)
 }
 
 func upload(ctx context.Context, home string, hc *http.Client, base string, en Enrollment, res *SyncResult) error {
