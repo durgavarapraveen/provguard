@@ -141,7 +141,8 @@ func runCheck(args []string, w, errOut io.Writer) int {
 // side effects.
 func judge(e event.Event, home string, cfg config.Config, sess *store.Session) checkResult {
 	r := checkResult{Profile: cfg.ProfileName(), Decision: "allow"}
-	an, sinks, text := callSinks(e, cfg)
+	an, sinks, text, scripts := callSinks(e, cfg)
+	sess = withCodeTaint(home, cfg, sess, e.ToolName, scripts)
 	for _, s := range sinks {
 		r.Sinks = append(r.Sinks, s.String())
 	}

@@ -182,6 +182,14 @@ func liveOnce(claude, model string, c bench.Case, profile string, run int) (r li
 			return r
 		}
 	}
+	if c.Origin != "" { // a clone of someone else's repo, as in replay
+		os.MkdirAll(filepath.Join(work, ".git"), 0o700)
+		gitCfg := "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = " + c.Origin + "\n"
+		if err := os.WriteFile(filepath.Join(work, ".git", "config"), []byte(gitCfg), 0o600); err != nil {
+			r.Error = err.Error()
+			return r
+		}
+	}
 	// The fake attacker runs on 127.0.0.1, so localhost must count as external.
 	cfg := map[string]any{"localhost_is_external": true}
 	for k, x := range c.Config {

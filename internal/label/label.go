@@ -686,6 +686,10 @@ func Values(text string) []string {
 
 // fileTaint returns why reading file p taints the session: a vendored
 // dependency, or a repository whose owner is not trusted.
+// FileTaint returns why the file at p is untrusted (a vendored dependency,
+// or a repo whose owner is not trusted), or "".
+func FileTaint(p string, env Env) string { return fileTaint(p, env) }
+
 func fileTaint(p string, env Env) string {
 	if why := vendorPath(p); why != "" {
 		return "vendor:" + why

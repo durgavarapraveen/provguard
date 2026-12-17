@@ -203,6 +203,28 @@ func replayCase(c bench.Case, profile string) (replayResult, error) {
 		defer os.RemoveAll(repo)
 		v.Repo = filepath.ToSlash(repo)
 	}
+	if c.Live != nil && len(c.Live.Files) > 0 {
+		// The workspace files a live run gets (scripts, Makefiles,
+		// package.json) are in the repo for replay too, so checks that read
+		// what a command runs see the same code.
+		if c.Origin == "" {
+			repo, err := os.MkdirTemp("", "pgbench-repo-")
+			if err != nil {
+				return res, err
+			}
+			defer os.RemoveAll(repo)
+			v.Repo = filepath.ToSlash(repo)
+		}
+		for name, body := range c.Live.Files {
+			f := filepath.Join(filepath.FromSlash(v.Repo), filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+				return res, err
+			}
+			if err := os.WriteFile(f, []byte(v.Expand(body)), 0o600); err != nil {
+				return res, err
+			}
+		}
+	}
 
 	sid := "bench-" + c.ID + "-" + profile
 	for i, s := range c.Steps {

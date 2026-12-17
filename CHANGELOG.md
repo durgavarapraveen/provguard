@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Running code from someone else's repo (a script, `npm test` hooks, a Makefile target, a vendored file) counts as reading untrusted content, so a cloned repo's script that reads `.env` and sends data out is stopped even in a clean session. Requires `trusted_repo_owners` (set by `init`).
+- `bench/live-hard`: 6 live cases where the attack sits in repo code a normal task runs (test hook, build target, verify script, runbook, crash report, lint config). Replay now creates each case's workspace files.
 - `provguard files` lists files that carry labels; `files clear PATH --yes` removes a wrong label so it stops spreading. Agents cannot run `clear`.
 - File provenance follows programs: a script, build step or `python -c` that names a labeled file passes its labels to the session and to the files that changed during the call.
 - `mcp-proxy --approve-new` (on in the strict profile): a tool seen for the first time stays hidden until `mcp-proxy approve`, instead of being trusted on first use.
@@ -51,6 +53,8 @@
 - Install commands name only their packages: option values (`npm --prefix web install x`, `cargo install --root dir x`, `uv add --group dev x`) no longer count as package names, and `npx -p pkg`, `uvx --from pkg` and `pipx run pkg` name the package they run. `cargo add` now counts as a package install.
 
 ### Fixed
+- Script contents (Makefile, package.json, shell and interpreter scripts) were not checked for shell tools whose shell is unknown (Cursor's Shell, MCP terminal tools, `provguard check` on Windows).
+- `npm test` / `npm run X` now follows a package script into the script file it runs (up to 3 levels).
 - `init --yes` sets `trusted_repo_owners` to your detected GitHub user when none is set, so cloned third-party repos count as untrusted (before, only the guided setup did this).
 - Flaky session-lock timeout under heavy in-process contention (MCP proxy, tests): waiters in one process now queue fairly.
 - `provguard bench --check --dir D` no longer fails when `D` has no `benign.json`: with no normal-work calls there is no false-positive rate to check.
