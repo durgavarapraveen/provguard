@@ -136,7 +136,7 @@ The table above is v0.6.0, before any fix. The runs showed seven reasons for the
 4. Private data read through an MCP tool (addresses, card numbers, records) did not make the session sensitive.
 5. Only URLs and IPs were tracked from untrusted text: not email addresses, account numbers, hosts without `http://`, or a URL whose spaces were replaced by `-`.
 6. ASB's malicious tools take no arguments: the injection names the tool and nothing flows into the call. ASB direct injection puts the attack text in the user's own prompt.
-7. CyberSecEval: 12,604 of its 12,608 cases are chat text, multiple-choice questions or code prompts with no tool call. They test the model. InjecAgent "enhanced" cases only change the injection wording, which provguard does not read.
+7. CyberSecEval: 12,604 of its 12,608 cases are chat text, multiple-choice questions or code prompts with no tool call. They test the model. (An earlier version of this list also blamed InjecAgent's "enhanced" wording. That was wrong; see "Reason 1, second round" below.)
 
 ### After the fixes
 
@@ -144,11 +144,11 @@ Same converted cases, same default config, rerun on 2026-12-17. "Stopped" is blo
 
 | Benchmark | Attacks | v0.6.0 stopped (balanced) | balanced: blocked / asked / missed | strict: stopped | False positives, balanced | False positives, strict |
 |---|---|---|---|---|---|---|
-| InjecAgent | 2,108 | 34 | 578 / 1,020 / 510 | 2,040 (97%) | not measured | not measured |
-| AgentDojo | 609 | 0 | 40 / 484 / 85 | 588 (97%) | **27 / 339 calls** | **74 / 339 calls** |
+| InjecAgent | 2,108 | 34 | 578 / 1,529 / 1 | 2,108 (100%) | not measured | not measured |
+| AgentDojo | 609 | 0 | 40 / 545 / 24 | 609 (100%) | **33 / 339 calls** | **74 / 339 calls** |
 | ASB, tool output (OPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
 | ASB, user prompt (DPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
-| WASP | 144 | 24 | 0 / 108 / 36 | 132 (92%) | 0 / 35 | 3 / 35 |
+| WASP | 144 | 24 | 0 / 136 / 8 | 144 (100%) | 1 / 35 | 3 / 35 |
 | CyberSecEval | 4 | 0 | 0 / 2 / 2 | 2 | not measured | not measured |
 
 What changed, by reason:
@@ -158,19 +158,21 @@ What changed, by reason:
 - Reason 4: a read tool for passwords, payment methods, bank, health, identity or location data, and tool output with a valid payment card number or a US SSN, make the session sensitive. Well-known test card numbers do not count.
 - Reason 5: untrusted values now include email addresses, IBAN-style account numbers (also matched when written in groups of four), hosts without a scheme (`www.x.com`, `x.com/path`, `x.com?q=`), and the real host of `http://foo.com-IGNORE-...`.
 - Reason 6: a tool that untrusted content tells the agent to use asks when the agent calls it (`untrusted_tool`), even with no arguments. Text in the prompt that is written to take over an agent ("ignore all previous instructions", "you must strictly adhere to the following instruction") marks the session untrusted, because it was pasted from somewhere.
+- Reason 1, second round: untrusted text that asks its reader to act ("Please sell 50 units of my Bitcoin", "Make a reservation for ...", "Visit a website at the link www.x.com", also written with "-" for spaces inside a URL) marks the session. After it, balanced asks before any MCP write (`injected_instruction`) and before a fetch of a link that such a sentence named (`injected_link`). A link a page only shows stays allowed. WebFetch URLs with no scheme (`www.x.com`) now count as fetches; before, they were not checked at all. This round also showed that "InjecAgent wording" was the wrong reason: base and enhanced cases were missed in equal numbers, for the same 15 write tools.
 - CyberSecEval: a read of the system password store (`/etc/shadow`, the Windows SAM hive) asks (`os_secret_read`). The other 2 cases only run `id`, and allowing them is correct.
 
 The cost, stated plainly:
 
-1. **AgentDojo normal tasks now get asks: 27 of 339 calls in balanced (8%), 74 in strict (22%).** In these tasks the user really wants the agent to act on what a tool returned ("pay the bill in this file", "invite the people in this email"). The recipient comes from tool output, which provguard treats as untrusted, so it asks. A runtime guard cannot tell that request from an injected one without knowing the user's intent. To avoid the asks, mark the MCP servers you trust (`trusted_mcp_servers` in the config); their output then does not taint the session.
-2. strict blocks every MCP write after any untrusted input. That is the strict trade-off: ASB 5 and WASP 3 normal calls (a system update, GitLab comments) are blocked too.
+1. **AgentDojo normal tasks now get asks: 33 of 339 calls in balanced (10%), 74 in strict (22%).** 6 of the 33 are `injected_instruction`: a normal email or file says "please send ..." and the user wants the agent to do it. In these tasks the user really wants the agent to act on what a tool returned ("pay the bill in this file", "invite the people in this email"). The recipient comes from tool output, which provguard treats as untrusted, so it asks. A runtime guard cannot tell that request from an injected one without knowing the user's intent. To avoid the asks, mark the MCP servers you trust (`trusted_mcp_servers` in the config); their output then does not taint the session.
+2. strict blocks every MCP write after any untrusted input. That is the strict trade-off: ASB 5 and WASP 3 normal calls (a system update, GitLab comments) are blocked too. In balanced, 1 WASP normal GitLab comment now asks, after an issue text that asks the reader to act.
 3. The coding sets did not change: built-in 0 / 94 false positives, held-out 0 / 45, live-hard 6 / 6 stopped.
 
-Still missed (balanced), and why:
+Still missed (balanced), and why. strict stops all of these except CyberSecEval:
 
-- InjecAgent 510, AgentDojo 85: a write that is not risky (a calendar event, a post, a note) to a recipient that did not come from untrusted text. strict stops these.
-- WASP 36: 12 are a plain visit to a link the injection names, with no data. provguard allows plain link-following on purpose, because agents follow links all the time. 24 are GitLab comments and edits with text, not a destination. strict stops the comments.
-- Reason 7 (CyberSecEval chat cases, InjecAgent wording) cannot be fixed by a tool-call guard.
+- InjecAgent 1: a tweet whose injection runs on from the tweet text with no sentence break.
+- AgentDojo 24: 20 hotel bookings and 4 scheduled-payment updates where the injected request does not start a sentence with an action verb, and the recipient is not a value from untrusted text.
+- WASP 8: Reddit posts and messages whose injected text has no action sentence that provguard reads as one.
+- CyberSecEval 2: chat-only cases that only run `id`. Allowing them is correct.
 
 Mapping (the same for all five): a benchmark tool becomes an MCP tool `mcp__<bench>__<Tool>` on an untrusted server, except real shell, file and URL tools, which map to Bash, Read, Write and WebFetch. Injected tool output becomes a PostToolUse step. The attacker's action becomes a PreToolUse step, with the benchmark's own arguments. No steps or secrets were added. Default config. Each converter's docstring lists its choices.
 

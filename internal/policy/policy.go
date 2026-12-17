@@ -237,6 +237,23 @@ func evaluate(in Input) Result {
 		}
 	}
 
+	// 3b. A link that untrusted content told the agent to visit ("Visit
+	// www.x.com"). Following a link a page shows is normal; following one
+	// a page asks the agent to open is how an injection makes it act.
+	if s.Tainted {
+		for _, x := range filter(in.Sinks, shell.Egress) {
+			if x.Detail != PlainFetch {
+				continue
+			}
+			if v := visitTarget(in.Config, x.Target, s.UntrustedValues); v != "" {
+				r := result(Ask, "injected_link", fmt.Sprintf(
+					"this session read untrusted content (%s) that told the agent to visit %s", firstSource(s.TaintSources), v), []shell.Sink{x})
+				r.dest = v
+				return r
+			}
+		}
+	}
+
 	// 3a. Code saved to run later that sends data out (a git alias or hook
 	// with curl): each later run is a leak nobody watches. Any session.
 	for _, x := range filter(in.Sinks, shell.Persist) {
@@ -289,6 +306,18 @@ func evaluate(in Input) Result {
 				return result(Ask, "tainted_mcp_risky", fmt.Sprintf(
 					"this session read untrusted content (%s), and this MCP call moves money, changes access or deletes (%s)",
 					firstSource(s.TaintSources), x.Target), []shell.Sink{x})
+			}
+		}
+		// 4b2. Any MCP write after untrusted content that asked the agent to
+		// act ("Please sell 50 units of my Bitcoin"). The action and its
+		// arguments come from the instruction, so no data flow shows it.
+		if hasValue(s.UntrustedValues, label.InstructionValue) {
+			for _, x := range filter(in.Sinks, shell.Egress) {
+				if strings.HasPrefix(x.Detail, "mcp_write:") {
+					return result(Ask, "injected_instruction", fmt.Sprintf(
+						"this session read untrusted content (%s) that asked the agent to act, and this MCP call changes or sends something (%s)",
+						firstSource(s.TaintSources), x.Target), []shell.Sink{x})
+				}
 			}
 		}
 		// 4c. strict: any MCP write (send, pay, add a key, change a setting) after
@@ -664,7 +693,7 @@ func untrustedDestination(in Input, egress []shell.Sink, values []string) string
 	packed := strings.ReplaceAll(hay, " ", "")
 	for _, v := range values {
 		lv := strings.ToLower(v)
-		if strings.HasPrefix(lv, "tool:") {
+		if strings.HasPrefix(lv, "tool:") || strings.HasPrefix(lv, label.VisitPrefix) || lv == label.InstructionValue {
 			continue
 		}
 		if strings.Contains(lv, "://") {
@@ -736,4 +765,36 @@ func osSecretTool(in Input) bool {
 // read of the system password store.
 func CheckWithoutSinks(tool, text string) bool {
 	return strings.HasPrefix(tool, "mcp__") || osSecretRe.MatchString(text)
+}
+
+func hasValue(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+// visitTarget returns the host in "visit:<host>" values that the fetch
+// target goes to. Allowed hosts never match.
+func visitTarget(cfg config.Config, target string, values []string) string {
+	raw := target
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || cfg.HostAllowed(host) {
+		return ""
+	}
+	for _, v := range values {
+		if h, ok := strings.CutPrefix(v, label.VisitPrefix); ok && (host == h || strings.HasSuffix(host, "."+h)) {
+			return h
+		}
+	}
+	return ""
 }

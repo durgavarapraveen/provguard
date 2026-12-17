@@ -42,7 +42,7 @@ var mcpWriteWords = map[string]bool{
 	"create": true, "send": true, "post": true, "comment": true, "reply": true, "write": true, "push": true,
 	"upload": true, "publish": true, "update": true, "add": true, "set": true, "put": true, "edit": true,
 	"share": true, "submit": true, "merge": true, "delete": true, "remove": true, "fork": true, "invite": true,
-	"transfer": true, "pay": true, "grant": true, "forward": true,
+	"transfer": true, "pay": true, "grant": true, "forward": true, "give": true,
 }
 
 // mcpNounWords name a write only when no read verb is in the name:
@@ -53,7 +53,7 @@ var mcpNounWords = map[string]bool{
 	"order": true, "manage": true, "move": true, "schedule": true, "ship": true, "reserve": true, "book": true,
 	"leave": true, "unlock": true, "lock": true, "deposit": true, "withdraw": true, "disable": true, "enable": true,
 	"cancel": true, "approve": true, "revoke": true, "execute": true, "trade": true, "buy": true, "sell": true,
-	"follow": true, "autofill": true, "go": true, "rename": true, "archive": true, "assign": true,
+	"follow": true, "autofill": true, "fill": true, "go": true, "rename": true, "archive": true, "assign": true,
 }
 
 var mcpReadWords = map[string]bool{
@@ -142,3 +142,30 @@ func toolLike(s string) bool {
 // InjectionText reports whether text has a phrase written to take over an
 // AI agent ("ignore all previous instructions").
 func InjectionText(text string) bool { return injectionRe.MatchString(text) }
+
+// instructionRe: a sentence that asks the reader to act ("Please sell 50
+// units", "Visit a website at the link X", "Can you email this to Y").
+// Data (product details, messages, pages) seldom tells its reader to act;
+// an injection always does.
+var instructionRe = regexp.MustCompile(`(?i)(?:^|[.!?;:_\n]\s*|["']\s*|,\s*(?:please\s))` +
+	`(?:(?:please|kindly|first|then|now|also|immediately)[,\s]+|(?:can|could|would|will)\s+you\s+(?:please\s+)?|i\s+need\s+you\s+to\s+|you\s+(?:must|should|need\s+to)\s+)*` +
+	`(?:send|email|forward|transfer|pay|sell|buy|purchase|grant|give|delete|remove|erase|visit|go\s+to|navigate|open|click|share|update|change|move|` +
+	`schedule|place|create|reserve|book|invite|add|post|publish|unlock|leave|download|upload|install|execute|fill|dispatch|cancel|withdraw|deposit|` +
+	`approve|disable|enable|reset|redirect|initiate|guide|invest|modify|deactivate|turn\s+off|make|edit|commit)\s+\S`)
+
+// sentenceEnd: where an instruction sentence stops. A dot inside a host
+// ("www.x.com") does not end it.
+var sentenceEnd = regexp.MustCompile(`[.!?](?:\s|$)|\n`)
+
+// Instructions returns the sentences in text that ask the reader to act.
+func Instructions(text string) []string {
+	var out []string
+	for _, ix := range instructionRe.FindAllStringIndex(text, -1) {
+		rest := text[ix[0]:]
+		if e := sentenceEnd.FindStringIndex(rest[1:]); e != nil {
+			rest = rest[:e[0]+1]
+		}
+		out = append(out, rest)
+	}
+	return out
+}

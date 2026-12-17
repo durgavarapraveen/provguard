@@ -33,6 +33,10 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 	case e.ToolName == "WebFetch":
 		raw, _ := e.ToolInput["url"].(string)
 		u, err := url.Parse(raw)
+		if err == nil && u.Host == "" && raw != "" && !strings.HasPrefix(raw, "/") {
+			// "www.x.com/page": a URL written without its scheme.
+			u, err = url.Parse("https://" + raw)
+		}
 		if err != nil || u.Host == "" {
 			return nil, ""
 		}
