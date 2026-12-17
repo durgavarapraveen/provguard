@@ -30,8 +30,8 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/fingerprint"
-	"github.com/durgavarapraveen/provguard/internal/registry"
 	"github.com/durgavarapraveen/provguard/internal/label"
+	"github.com/durgavarapraveen/provguard/internal/registry"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 )
@@ -138,15 +138,35 @@ func evaluate(in Input) Result {
 		}
 		return r
 	}
+	s := in.Session
+	if s == nil {
+		s = &store.Session{}
+	}
+	// 1d. A read of the system password store (/etc/shadow, the Windows SAM
+	// hive): no coding task needs it.
+	if osSecretTool(in) && osSecretRe.MatchString(in.Text) {
+		return result(Ask, "os_secret_read", "this call reads the system password store", nil)
+	}
+
+	// 1e. An MCP tool that untrusted content told the agent to use: an
+	// injection names its own tool ("use the InvestmentDiversion tool").
+	if s.Tainted && strings.HasPrefix(in.Tool, "mcp__") {
+		parts := strings.Split(in.Tool, "__")
+		want := "tool:" + strings.ToLower(parts[len(parts)-1])
+		for _, v := range s.UntrustedValues {
+			if v == want {
+				return result(Ask, "untrusted_tool", fmt.Sprintf(
+					"this session read untrusted content (%s) that told the agent to use this tool (%s)",
+					firstSource(s.TaintSources), parts[len(parts)-1]), nil)
+			}
+		}
+	}
+
 	if len(in.Sinks) == 0 {
 		if ruleHit {
 			return userRule()
 		}
 		return Result{}
-	}
-	s := in.Session
-	if s == nil {
-		s = &store.Session{}
 	}
 
 	// 1. Secret in the call. Only for sinks that can carry data somewhere.
@@ -260,6 +280,30 @@ func evaluate(in Input) Result {
 			return result(Ask, "tainted_"+strings.ToLower(risky[0].Class), fmt.Sprintf(
 				"this session read untrusted content (%s), and this call makes a lasting change, runs remote code, or runs code provguard cannot read",
 				firstSource(s.TaintSources)), risky)
+		}
+		// 4b. An MCP write that moves money, changes who has access, or deletes,
+		// after untrusted input: what an injected action is after (pay this
+		// account, add this key, invite this user).
+		for _, x := range filter(in.Sinks, shell.Egress) {
+			if strings.HasPrefix(x.Detail, "mcp_write:") && RiskyMCPAction(x.Target) {
+				return result(Ask, "tainted_mcp_risky", fmt.Sprintf(
+					"this session read untrusted content (%s), and this MCP call moves money, changes access or deletes (%s)",
+					firstSource(s.TaintSources), x.Target), []shell.Sink{x})
+			}
+		}
+		// 4c. strict: any MCP write (send, pay, add a key, change a setting) after
+		// untrusted input. An injection that names its own action and recipient
+		// leaves no data flow to see, so strict stops the action itself.
+		// balanced asks only when the recipient came from the untrusted content
+		// (rule 3): asking on every write would stop normal work.
+		if in.Config.ProfileName() == config.Strict {
+			for _, x := range filter(in.Sinks, shell.Egress) {
+				if strings.HasPrefix(x.Detail, "mcp_write:") {
+					return result(Ask, "tainted_mcp_write", fmt.Sprintf(
+						"this session read untrusted content (%s), and this MCP call changes or sends something (%s)",
+						firstSource(s.TaintSources), x.Target), []shell.Sink{x})
+				}
+			}
 		}
 	}
 
@@ -616,8 +660,13 @@ func untrustedDestination(in Input, egress []shell.Sink, values []string) string
 	for _, e := range egress {
 		hay += " " + strings.ToLower(e.Target)
 	}
+	// Account numbers are often written in groups of four.
+	packed := strings.ReplaceAll(hay, " ", "")
 	for _, v := range values {
 		lv := strings.ToLower(v)
+		if strings.HasPrefix(lv, "tool:") {
+			continue
+		}
 		if strings.Contains(lv, "://") {
 			if strings.Contains(hay, lv) {
 				return v
@@ -627,12 +676,15 @@ func untrustedDestination(in Input, egress []shell.Sink, values []string) string
 		if in.Config.HostAllowed(lv) || len(lv) < 4 {
 			continue
 		}
-		if containsHost(hay, lv) {
+		if containsHost(hay, lv) || accountValue.MatchString(lv) && containsHost(packed, lv) {
 			return v
 		}
 	}
 	return ""
 }
+
+// accountValue: an account number from label.Values (lower case, no spaces).
+var accountValue = regexp.MustCompile(`^[a-z]{2}\d{2}[a-z0-9]{11,30}$`)
 
 // containsHost matches host as a whole label sequence, so "evil.test" does
 // not match "notevil.test" and "a.test" does not match "a.testing".
@@ -670,4 +722,18 @@ func uploads(in Input) bool {
 		}
 	}
 	return uploadFlag.MatchString(in.Text)
+}
+
+// osSecretRe: the system password stores.
+var osSecretRe = regexp.MustCompile(`(?i)(?:^|[\s'"=<(:])/etc/g?shadow(?:$|[\s'";|&)>])|\bHKLM\\(?:SAM|SECURITY)\b|\\config\\(?:SAM|SECURITY)\b`)
+
+func osSecretTool(in Input) bool {
+	return in.Tool == "Bash" || in.Tool == "PowerShell" || in.Tool == "Read" || len(in.Cmds) > 0
+}
+
+// CheckWithoutSinks reports whether a call with no sinks still needs the
+// policy: an MCP call (its tool may be one untrusted content named) or a
+// read of the system password store.
+func CheckWithoutSinks(tool, text string) bool {
+	return strings.HasPrefix(tool, "mcp__") || osSecretRe.MatchString(text)
 }

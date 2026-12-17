@@ -85,6 +85,10 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 		return "this call connects a shell to the network (a reverse shell)"
 	case "destroy":
 		return "this call can delete data or history"
+	case "os_secret_read":
+		return "this call reads the system password store"
+	case "untrusted_tool":
+		return "untrusted content (" + untrusted + ") told the agent to use this tool"
 	}
 	if strings.HasPrefix(rule, "tainted_") {
 		what := "make a lasting change"
@@ -97,6 +101,8 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 				}
 			case shell.Opaque:
 				what = "run code provguard cannot read"
+			case shell.Egress:
+				what = "change or send something through " + strings.TrimPrefix(sinks[0].Detail, "mcp_write:") + " (" + sinks[0].Target + ")"
 			}
 		}
 		return "after reading untrusted content (" + untrusted + "), the agent wants to " + what
