@@ -89,6 +89,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 	switch e.Kind {
 	case event.PreTool:
 		an, sinks, text := callSinks(e, cfg)
+		noteRun(home, e, an)
 		for _, s := range sinks {
 			rec.Sinks = append(rec.Sinks, s.String())
 		}
@@ -174,6 +175,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		startTeamSync(home, time.Now())
 		store.GC(home)
 		allowonce.GC(home, time.Now())
+		gcRuns(home, time.Now())
 		days := cfg.AuditRetentionDays
 		if days == 0 {
 			days = audit.DefaultRetentionDays
@@ -623,6 +625,9 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 	// File provenance: labels that came with files this call read, and
 	// labels this call's writes give to files (after the session update).
 	flow := filesOf(e)
+	if t, ok := takeRun(home, e); ok && flow.prog != "" {
+		flow.since = t
+	}
 	var prov *provenance.Store
 	var hits []provenance.Hit
 	var text string

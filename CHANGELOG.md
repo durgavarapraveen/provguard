@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- File provenance follows programs: a script, build step or `python -c` that names a labeled file passes its labels to the session and to the files that changed during the call.
 - `mcp-proxy --approve-new` (on in the strict profile): a tool seen for the first time stays hidden until `mcp-proxy approve`, instead of being trusted on first use.
 - `provguard doctor` warns when the team bundle in force has expired or the last team sync failed.
 - **MCP proxy** (`provguard mcp-proxy`): runs an MCP stdio server behind provguard, for hosts that run no hooks (Claude Desktop chat). Tool calls are checked like hooked calls (self-protection, policy, `provguard allow`; an ask becomes a block with an allow token); results, resources and prompts are labeled; tool definitions are pinned, and a changed definition (rug pull), a poisoned description or a tool never listed is hidden and refused until `provguard mcp-proxy approve`. `wrap` / `unwrap` edit Claude Desktop's config. Self-protection covers `approve`, `wrap`, `unwrap` and `claude_desktop_config.json`.
