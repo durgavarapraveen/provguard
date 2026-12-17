@@ -68,3 +68,26 @@ func TestTeamEnrollRefusesPlainHTTP(t *testing.T) {
 		t.Fatalf("code %d: %s", c, errOut.String())
 	}
 }
+
+// doctor warns when the team bundle in force has expired (sync stopped
+// working), and says nothing when not enrolled.
+func TestDoctorTeamFindings(t *testing.T) {
+	home := t.TempDir()
+	if f := teamFindings(home, time.Now()); len(f) != 0 {
+		t.Fatalf("not enrolled: %v", f)
+	}
+	pub, priv, _ := team.GenerateKey()
+	team.SaveEnrollment(home, team.Enrollment{Server: "https://pg.example", PublicKey: team.EncodeKey(pub), Token: "t", Stream: "s"})
+	now := time.Now()
+	b, _ := team.Sign(priv, "acme", 1, []byte(`{"profile":"balanced"}`), now, time.Hour)
+	if _, _, err := team.Accept(home, b, pub, now); err != nil {
+		t.Fatal(err)
+	}
+	if f := teamFindings(home, now); len(f) != 0 {
+		t.Fatalf("fresh bundle: %v", f)
+	}
+	f := teamFindings(home, now.Add(2*time.Hour))
+	if len(f) != 1 || f[0].Severity != "MEDIUM" || !strings.Contains(f[0].Message, "expired") {
+		t.Fatalf("expired bundle: %v", f)
+	}
+}
