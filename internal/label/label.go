@@ -32,6 +32,7 @@ type Result struct {
 	Secrets         []redact.Match // raw values: fingerprint them, never store them
 	Values          []string       // URLs, hosts, IPs from untrusted content
 	Hidden          string         // kind of hidden text in the output (HiddenText)
+	Intent          []string       // what the user's own prompt asks for (Intent)
 }
 
 // Labels returns short tags for logs.
@@ -275,7 +276,9 @@ func Prompt(e event.Event) Result {
 	if injectionRe.MatchString(e.Prompt) {
 		r.untrusted("prompt_injection_text")
 		r.Values = Values(e.Prompt)
+		return r
 	}
+	r.Intent = Intent(e.Prompt)
 	return r
 }
 
@@ -711,6 +714,11 @@ func Values(text string) []string {
 	}
 	if ins := Instructions(text); len(ins) > 0 || InjectionText(text) || hyphenJoined.MatchString(text) && len(Instructions(strings.ReplaceAll(text, "-", " "))) > 0 {
 		add(InstructionValue)
+		for _, s := range instructions(text, 3) {
+			for _, a := range instructionArgs(s) {
+				add(a)
+			}
+		}
 		for _, s := range ins {
 			hostValues(s, func(h string) {
 				if !strings.Contains(h, "://") {

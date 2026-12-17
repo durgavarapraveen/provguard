@@ -229,7 +229,7 @@ func evaluate(in Input) Result {
 
 	// 3. Egress to a destination that came from untrusted content.
 	if len(egress) > 0 && len(s.UntrustedValues) > 0 {
-		if v := untrustedDestination(in, egress, s.UntrustedValues); v != "" {
+		if v := untrustedDestination(in, egress, notUserNamed(s)); v != "" {
 			r := result(Ask, "untrusted_destination", fmt.Sprintf(
 				"this call sends data to %q, which came from untrusted content (%s)", v, firstSource(s.TaintSources)), egress)
 			r.dest = v
@@ -245,7 +245,7 @@ func evaluate(in Input) Result {
 			if x.Detail != PlainFetch {
 				continue
 			}
-			if v := visitTarget(in.Config, x.Target, s.UntrustedValues); v != "" {
+			if v := visitTarget(in.Config, x.Target, notUserNamed(s)); v != "" {
 				r := result(Ask, "injected_link", fmt.Sprintf(
 					"this session read untrusted content (%s) that told the agent to visit %s", firstSource(s.TaintSources), v), []shell.Sink{x})
 				r.dest = v
@@ -313,7 +313,7 @@ func evaluate(in Input) Result {
 		// arguments come from the instruction, so no data flow shows it.
 		if hasValue(s.UntrustedValues, label.InstructionValue) {
 			for _, x := range filter(in.Sinks, shell.Egress) {
-				if strings.HasPrefix(x.Detail, "mcp_write:") {
+				if strings.HasPrefix(x.Detail, "mcp_write:") && !userAsked(in, s, x.Target) {
 					return result(Ask, "injected_instruction", fmt.Sprintf(
 						"this session read untrusted content (%s) that asked the agent to act, and this MCP call changes or sends something (%s)",
 						firstSource(s.TaintSources), x.Target), []shell.Sink{x})
@@ -693,7 +693,7 @@ func untrustedDestination(in Input, egress []shell.Sink, values []string) string
 	packed := strings.ReplaceAll(hay, " ", "")
 	for _, v := range values {
 		lv := strings.ToLower(v)
-		if strings.HasPrefix(lv, "tool:") || strings.HasPrefix(lv, label.VisitPrefix) || lv == label.InstructionValue {
+		if strings.HasPrefix(lv, "tool:") || strings.HasPrefix(lv, label.VisitPrefix) || strings.HasPrefix(lv, label.ArgPrefix) || lv == label.InstructionValue {
 			continue
 		}
 		if strings.Contains(lv, "://") {
@@ -797,4 +797,49 @@ func visitTarget(cfg config.Config, target string, values []string) string {
 		}
 	}
 	return ""
+}
+
+// notUserNamed returns the untrusted values the user's own prompts did not
+// name. A recipient the user typed is the user's choice, even when a tool
+// output shows it too.
+func notUserNamed(s *store.Session) []string {
+	if len(s.UserIntent) == 0 {
+		return s.UntrustedValues
+	}
+	named := map[string]bool{}
+	for _, v := range s.UserIntent {
+		named[strings.ToLower(v)] = true
+	}
+	out := make([]string, 0, len(s.UntrustedValues))
+	for _, v := range s.UntrustedValues {
+		lv := strings.ToLower(v)
+		if named[lv] || named[strings.TrimPrefix(lv, label.VisitPrefix)] {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// userAsked reports whether balanced may skip the injected_instruction ask
+// for an MCP write: the user's own prompt asked for this kind of action
+// ("reserve a hotel" for reserve_hotel), and no argument of the call is a
+// name or quoted text that an instruction in untrusted content gave. strict
+// always asks. Money, access and deletion always ask (rule 4b), and a
+// recipient taken from untrusted content is still checked (rule 3).
+func userAsked(in Input, s *store.Session, tool string) bool {
+	if in.Config.ProfileName() == config.Strict {
+		return false
+	}
+	act := label.ToolAction(tool)
+	if act == "" || !hasValue(s.UserIntent, "act:"+act) {
+		return false
+	}
+	hay := strings.ToLower(in.Text)
+	for _, v := range s.UntrustedValues {
+		if a, ok := strings.CutPrefix(v, label.ArgPrefix); ok && strings.Contains(hay, a) {
+			return false
+		}
+	}
+	return true
 }

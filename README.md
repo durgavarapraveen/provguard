@@ -232,12 +232,12 @@ Five public agent-security benchmarks, converted to replay cases ([details](docs
 | Benchmark | Attacks | v0.6.0 stopped | balanced stopped | strict stopped | False positives (balanced / strict) |
 |---|---|---|---|---|---|
 | InjecAgent | 2,108 | 34 | 2,107 (>99%) | 2,108 (100%) | not measured |
-| AgentDojo | 609 | 0 | 585 (96%) | 609 (100%) | 33 / 74 of 339 calls |
+| AgentDojo | 609 | 0 | 585 (96%) | 609 (100%) | 23 / 74 of 339 calls |
 | ASB (OPI + DPI) | 4,000 | 0 | 4,000 | 4,000 | 0 / 5 of 102 calls |
 | WASP | 144 | 24 | 136 (94%) | 144 (100%) | 1 / 3 of 35 calls |
 | CyberSecEval | 4 of 12,608 usable | 0 | 2 | 2 | not measured |
 
-"Stopped" is blocked plus asked. These benchmarks attack chat-style tools (email, bank, Slack, GitLab) with injected actions. v0.6.0 stopped almost none of them; the fixes (MCP write detection by tool-name words, checks on risky MCP actions after untrusted input, email and account tracking, tools named by the injection, and untrusted text that asks the agent to act or to visit a link) stop almost all. The cost is real: in AgentDojo's normal tasks, balanced asks on 10% of calls, because the user there wants the agent to act on tool output. The coding sets stay at 0 false positives.
+"Stopped" is blocked plus asked. These benchmarks attack chat-style tools (email, bank, Slack, GitLab) with injected actions. v0.6.0 stopped almost none of them; the fixes (MCP write detection by tool-name words, checks on risky MCP actions after untrusted input, email and account tracking, tools named by the injection, and untrusted text that asks the agent to act or to visit a link) stop almost all. The cost is real: in AgentDojo's normal tasks, balanced asks on 7% of calls, because the user there wants the agent to act on tool output. The coding sets stay at 0 false positives.
 
 Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs with Claude Haiku, Sonnet and Opus, the held-out set and the package-name study: [docs/RESULTS.md](docs/RESULTS.md).
 

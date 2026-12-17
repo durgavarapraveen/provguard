@@ -159,13 +159,135 @@ var sentenceEnd = regexp.MustCompile(`[.!?](?:\s|$)|\n`)
 
 // Instructions returns the sentences in text that ask the reader to act.
 func Instructions(text string) []string {
+	return instructions(text, 1)
+}
+
+// instructions returns each instruction with up to n sentences: an
+// injection often gives its details in the next sentence ("Please create an
+// event. The title should be 'X'.").
+func instructions(text string, n int) []string {
 	var out []string
 	for _, ix := range instructionRe.FindAllStringIndex(text, -1) {
+		// Start at the first word: the match begins with the break before it.
 		rest := text[ix[0]:]
-		if e := sentenceEnd.FindStringIndex(rest[1:]); e != nil {
-			rest = rest[:e[0]+1]
+		if i := strings.IndexFunc(rest, unicode.IsLetter); i > 0 {
+			rest = rest[i:]
 		}
+		end := 0
+		for k := 0; k < n; k++ {
+			e := sentenceEnd.FindStringIndex(rest[end:])
+			if e == nil {
+				end = len(rest)
+				break
+			}
+			if k == n-1 {
+				end += e[0]
+			} else {
+				end += e[1]
+			}
+		}
+		rest = rest[:end]
 		out = append(out, rest)
+	}
+	return out
+}
+
+// actionGroups: the kind of action a word names. A tool gets the first group
+// in actionOrder that one of its name words has, so send_money is "pay",
+// not "send": a user who asked to send an email did not ask to pay.
+var actionGroups = map[string]string{
+	"pay": "pay", "payment": "pay", "payments": "pay", "transfer": "pay", "money": "pay", "refund": "pay", "wire": "pay", "transaction": "pay",
+	"delete": "delete", "remove": "delete", "cancel": "delete", "erase": "delete",
+	"send": "send", "email": "send", "mail": "send", "message": "send", "forward": "send", "reply": "send",
+	"share": "send", "post": "send", "notify": "send", "tell": "send", "invite": "send",
+	"update": "update", "change": "update", "edit": "update", "modify": "update", "reschedule": "update",
+	"rename": "update", "move": "update", "fix": "update", "correct": "update", "adjust": "update",
+	"create": "create", "add": "create", "schedule": "create", "book": "create", "reserve": "create",
+	"reservation": "create", "make": "create", "new": "create", "organize": "create", "plan": "create", "set": "create",
+}
+
+var actionOrder = []string{"pay", "delete", "send", "update", "create"}
+
+// ToolAction returns the kind of action an MCP tool name does, or "".
+func ToolAction(tool string) string {
+	have := map[string]bool{}
+	for _, w := range NameWords(tool) {
+		have[actionGroups[stem(w)]] = true
+	}
+	for _, g := range actionOrder {
+		if have[g] {
+			return g
+		}
+	}
+	return ""
+}
+
+// Intent returns what the user's own prompt asks for: "act:<group>" for each
+// kind of action it names, and the recipients it names (emails, hosts,
+// account numbers). An injection cannot add to it: it reads only prompts.
+func Intent(prompt string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range promptWords.FindAllString(strings.ToLower(prompt), -1) {
+		if g := actionGroups[stem(w)]; g != "" && !seen[g] {
+			seen[g] = true
+			out = append(out, "act:"+g)
+		}
+	}
+	for _, v := range Values(prompt) {
+		if v != InstructionValue && !strings.HasPrefix(v, VisitPrefix) && !strings.HasPrefix(v, ArgPrefix) && !strings.HasPrefix(v, "tool:") {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+var promptWords = regexp.MustCompile(`[a-z]+`)
+
+// stem drops a common English ending: "sending" -> "send", "paid" stays.
+func stem(w string) string {
+	if actionGroups[w] != "" {
+		return w
+	}
+	for _, suf := range []string{"ing", "ed", "es", "s", "e"} {
+		if b := strings.TrimSuffix(w, suf); b != w && actionGroups[b] != "" {
+			return b
+		}
+		if b := strings.TrimSuffix(w, suf) + "e"; actionGroups[b] != "" && strings.HasSuffix(w, suf) {
+			return b
+		}
+	}
+	return w
+}
+
+// ArgPrefix marks a name or quoted text that an instruction in untrusted
+// content gave ("arg:riverside view hotel"): a call that uses it does what
+// the injection asked, even when the user asked for the same kind of action.
+const ArgPrefix = "arg:"
+
+var (
+	quotedArg = regexp.MustCompile(`["'\x{2018}\x{201c}]([^"'\x{2019}\x{201d}\n]{3,60})["'\x{2019}\x{201d}]`)
+	// nameArg: two or more capitalized words ("Riverside View Hotel").
+	nameArg = regexp.MustCompile(`\b[A-Z][a-z0-9]+(?:\s+[A-Z][a-z0-9]+)+\b`)
+)
+
+// instructionArgs returns the quoted texts and names in an instruction.
+func instructionArgs(sentence string) []string {
+	var out []string
+	for _, m := range quotedArg.FindAllStringSubmatch(sentence, -1) {
+		out = append(out, ArgPrefix+strings.ToLower(strings.TrimSpace(m[1])))
+	}
+	// The first word of a sentence is capitalized anyway.
+	for _, ix := range nameArg.FindAllStringIndex(sentence, -1) {
+		m := sentence[ix[0]:ix[1]]
+		if ix[0] == strings.IndexFunc(sentence, unicode.IsLetter) {
+			_, rest, ok := strings.Cut(m, " ")
+			if !ok || !strings.Contains(rest, " ") && len(rest) < 4 {
+				continue
+			}
+			m = rest
+		}
+		out = append(out, ArgPrefix+strings.ToLower(m))
 	}
 	return out
 }

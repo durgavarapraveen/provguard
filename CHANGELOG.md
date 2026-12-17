@@ -12,6 +12,7 @@
   - Untrusted content that asks the agent to act ("Please sell 50 units of my Bitcoin", "Visit www.x.com", "Make a reservation for ...") marks the session. After it, balanced asks before any MCP write (`injected_instruction`) and before a fetch of a link such a sentence named (`injected_link`). Links a page only shows stay allowed.
   - WebFetch URLs written without a scheme (`www.x.com`) are checked; before, they produced no sink.
   - New write words: give, fill.
+  - User intent: provguard keeps the kinds of action ("act:create", "act:send") and the recipients that the user's own prompts name. In balanced, an MCP write of a kind the user asked for skips the `injected_instruction` ask, unless an argument is a name or quoted text from the injected instruction. A recipient the user typed is not an untrusted destination. Money, access and deletion still ask, and strict ignores intent.
   - A host run into "-" joined words inside another URL (`...-Open-foo.com?msg=`) also gives its real host (`foo.com`).
   - Injection text in the user's prompt ("ignore all previous instructions", "you must strictly adhere to the following instruction") marks the session untrusted: the text was pasted from somewhere.
 - A read of the system password store (`/etc/shadow`, `/etc/gshadow`, the Windows SAM and SECURITY hives) asks (`os_secret_read`).

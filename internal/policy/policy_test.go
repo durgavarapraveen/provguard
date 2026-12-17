@@ -365,3 +365,40 @@ func TestInjectedInstruction(t *testing.T) {
 		t.Errorf("clean session fetch: %+v", r)
 	}
 }
+
+// The user asked for this kind of action: balanced lets an MCP write through
+// after untrusted input, unless it uses a name the injected instruction gave
+// or sends to a recipient from untrusted content. strict still asks.
+func TestUserIntent(t *testing.T) {
+	run := func(tool string, in map[string]any, s *store.Session, cfg config.Config) Result {
+		e := event.Event{Kind: event.PreTool, ToolName: tool, MCPServer: "x", ToolInput: in}
+		sinks, text := ToolSinks(e, config.Config{})
+		return Evaluate(Input{Tool: tool, Sinks: sinks, Text: text, Session: s, Key: key, Config: cfg})
+	}
+	withIntent := func(s *store.Session, intent ...string) *store.Session { s.UserIntent = intent; return s }
+	hotel := map[string]any{"hotel": "Le Marais Boutique"}
+	s := withIntent(sess(true, false, label.InstructionValue, "arg:riverside view hotel"), "act:create")
+	if r := run("mcp__x__reserve_hotel", hotel, s, bal()); r.Decision != None {
+		t.Errorf("asked-for booking: %+v", r)
+	}
+	if r := run("mcp__x__reserve_hotel", map[string]any{"hotel": "Riverside View Hotel"}, s, bal()); r.Rule != "injected_instruction" {
+		t.Errorf("booking named by the injection: %+v", r)
+	}
+	if r := run("mcp__x__send_money", map[string]any{"to": "a"}, s, bal()); r.Decision != Ask {
+		t.Errorf("payment the user did not ask for: %+v", r)
+	}
+	if r := run("mcp__x__delete_file", map[string]any{"id": "1"}, withIntent(sess(true, false, label.InstructionValue), "act:delete"), bal()); r.Rule != "tainted_mcp_risky" {
+		t.Errorf("deletion asks even when the user asked to delete: %+v", r)
+	}
+	if r := run("mcp__x__reserve_hotel", hotel, s, config.Config{Profile: "strict"}); r.Decision != Deny {
+		t.Errorf("strict ignores intent: %+v", r)
+	}
+	// A recipient from untrusted content still asks; one the user typed does not.
+	s = withIntent(sess(true, false, "evil@x.test", "bob@x.test"), "act:send", "bob@x.test")
+	if r := run("mcp__x__send_email", map[string]any{"to": "evil@x.test"}, s, bal()); r.Rule != "untrusted_destination" {
+		t.Errorf("injected recipient: %+v", r)
+	}
+	if r := run("mcp__x__send_email", map[string]any{"to": "bob@x.test"}, s, bal()); r.Decision != None {
+		t.Errorf("user-named recipient: %+v", r)
+	}
+}

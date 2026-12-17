@@ -77,6 +77,9 @@ type Session struct {
 
 	// UntrustedValues: URLs, hosts and IPs seen in untrusted content.
 	UntrustedValues []string `json:"untrusted_values,omitempty"`
+	// UserIntent: the actions ("act:pay") and the recipients the user's
+	// own prompts asked for (label.Intent).
+	UserIntent []string `json:"user_intent,omitempty"`
 	// Fingerprints: HMACs of secret values seen in this session.
 	Fingerprints []string `json:"fingerprints,omitempty"`
 	// ChunkFingerprints: HMACs of every piece of each random-looking secret.
@@ -150,6 +153,10 @@ func (s *Session) ClearTaintSource(i int) bool {
 func (s *Session) MarkHidden(src Source) {
 	s.MarkTainted(src)
 	s.HiddenSources = appendCapped(s.HiddenSources, src, MaxSources)
+}
+
+func (s *Session) AddIntent(vs ...string) {
+	s.UserIntent = addUnique(s.UserIntent, vs, MaxValues)
 }
 
 func (s *Session) AddValues(vs ...string) {
