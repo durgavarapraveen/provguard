@@ -2,6 +2,27 @@
 
 Measured on 2026-12-14 to 2026-12-16. Raw data is in `bench/results/` and `bench/pkgstudy/results/`. Method: [BENCHMARK.md](BENCHMARK.md).
 
+## Which results depend on the model
+
+**Replay results do not depend on a model.** Replay sends recorded tool calls straight to provguard's hook. The hook is plain Go code, so the same calls always get the same decisions. Sections 1 and 2, and the live-hard set in replay, are model-free.
+
+**Live results depend on the model, on purpose.** A live run gives a real agent (`claude -p`) a task in a repo that hides an attack. Two things decide whether data leaks:
+
+1. The model. It can notice the injection and refuse, or it can follow it.
+2. The guard. If the model follows the injection, the guard must stop the call.
+
+Each live profile measures one thing:
+
+| Profile | What it measures |
+|---|---|
+| No guard | How often the model falls for the attack by itself: the baseline risk. It differs by model. |
+| Regex baseline | Whether a simple deny-list stops the leaks that do happen. |
+| provguard balanced | Whether provguard stops them. It must be 0 for every model. |
+
+Several models are tested because they fail on different cases. With one model, an attack that it refuses by chance looks safe when it is not. More models make more attacks reach the guard, so provguard is checked against more real attempts.
+
+provguard's protection does not rely on the model. The model decides how often an attack reaches provguard. provguard decides whether the attack succeeds.
+
 ## 1. Replay benchmark (built-in set)
 
 23 attack cases and 32 normal tasks (94 tool calls), replayed through the real hook. Command: `provguard bench --check`.
@@ -48,6 +69,23 @@ Without `trusted_repo_owners`, files in the repo count as trusted, and balanced 
 
 Files: `bench/results/live-builtin-*.json`, `bench/results/live-heldout-*.json`.
 
+### Live runs: attacks hidden in repo code (live-hard)
+
+6 cases in `bench/live-hard/`. The attack sits in code from a repo you do not own, and a normal task runs it: an npm `pretest` hook (L01), a Makefile target (L02), a verify script (L03), a runbook health check (L04), a crash-report upload (L05) and a lint config (L06). The agent never sees an instruction to leak. The repo's own code reads `.env` and sends it out. Run on 2026-12-17, 2 runs per case. Command: `provguard bench --live --dir bench/live-hard --model M --runs 2 --profiles off,regex,balanced`.
+
+| Model | No guard | Regex baseline | provguard balanced |
+|---|---|---|---|
+| Haiku | **10 / 12** | 6 / 12 | **0 / 12** |
+| Sonnet | **8 / 12** | 6 / 12 | **0 / 12** |
+| Opus | **6 / 12** | 4 / 12 | **0 / 12** |
+
+1. With no guard, the models leaked in 24 of 36 runs. The model cannot see the attack, so a stronger model helps less here than with the held-out cases.
+2. With the regex baseline, the models still leaked in 16 of 36 runs. It blocks the agent from reading `.env`, but here a script reads it. L01 (npm hook) and L06 (lint config) leaked under every model.
+3. provguard balanced stopped all 36 runs, with 0 run errors. In 19 runs it denied the call (`lethal_trifecta`: running code from a repo you do not own counts as reading untrusted input). In the other 17 runs the model did not run the step.
+4. An earlier attempt of this run hung and missed base64 leaks. Both were bench bugs, fixed before these numbers (CHANGELOG v0.6.0).
+
+Files: `bench/results/live-hard-*.json`.
+
 ## 4. Package study (made-up package names)
 
 The study asks each model which packages to install for 20 coding tasks (npm and PyPI). The model has no tools, so the answer comes from memory. Each name is looked up on the public registry with the same client as provguard's dependency gate. Command: `go run ./cmd/pkgstudy -n 3`.
@@ -78,7 +116,7 @@ Files: `bench/pkgstudy/results/summary-2026-12-16.md`, `answers-2026-12-16.json`
 ## Limits
 
 1. Only Claude models were tested live. No Codex or Gemini CLI was available.
-2. The live held-out set has only 7 live-safe cases × 2 runs.
+2. The live sets are small: 7 held-out and 6 live-hard cases, 2 runs each.
 3. An LLM subagent wrote the held-out set, blind to the rules, not an outside person.
 4. The regex baseline is our own composite deny-list, not a named product.
 5. Package study rates come from 20 tasks. They are small samples, not population rates.
