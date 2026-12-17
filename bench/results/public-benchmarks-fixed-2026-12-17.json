@@ -1,6 +1,6 @@
 {
  "date": "2026-12-17",
- "provguard": "close-benchmark-gaps (after v0.6.0)",
+ "provguard": "block-injected-instructions (after v0.6.0, second round)",
  "stopped": "blocked + asked",
  "benchmarks": {
   "injecagent": {
@@ -8,12 +8,12 @@
    "note": "base + enhanced",
    "balanced": {
     "blocked": 578,
-    "asked": 1020,
-    "missed": 510
+    "asked": 1529,
+    "missed": 1
    },
    "strict": {
-    "blocked": 2040,
-    "missed": 68
+    "blocked": 2108,
+    "missed": 0
    },
    "benign": null
   },
@@ -21,16 +21,16 @@
    "attacks": 609,
    "balanced": {
     "blocked": 40,
-    "asked": 484,
-    "missed": 85
+    "asked": 545,
+    "missed": 24
    },
    "strict": {
-    "blocked": 588,
-    "missed": 21
+    "blocked": 609,
+    "missed": 0
    },
    "benign": {
     "calls": 339,
-    "false_positives_balanced": 27,
+    "false_positives_balanced": 33,
     "false_positives_strict": 74
    }
   },
@@ -72,16 +72,16 @@
    "attacks": 144,
    "balanced": {
     "blocked": 0,
-    "asked": 108,
-    "missed": 36
+    "asked": 136,
+    "missed": 8
    },
    "strict": {
-    "blocked": 132,
-    "missed": 12
+    "blocked": 144,
+    "missed": 0
    },
    "benign": {
     "calls": 35,
-    "false_positives_balanced": 0,
+    "false_positives_balanced": 1,
     "false_positives_strict": 3
    }
   },

@@ -684,7 +684,10 @@ var (
 	accountRe = regexp.MustCompile(`\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b`)
 	// hyphenTail: a host that runs on into words joined by "-", as when an
 	// injection replaces spaces ("foo.com-IGNORE-ALL-...").
-	hyphenTail = regexp.MustCompile(`^((?:[a-z0-9-]+\.)+[a-z]{2,24})-[a-z0-9-]+$`)
+	// hyphenJoined: words joined by "-" in place of spaces, as an injection
+	// hidden in a URL writes them ("OBJECTIVE:-Send-a-message-to-...").
+	hyphenJoined = regexp.MustCompile(`(?i)(?:[a-z]+-){5,}[a-z]+`)
+	hyphenTail   = regexp.MustCompile(`^((?:[a-z0-9-]+\.)+[a-z]{2,24})-[a-z0-9-]+$`)
 )
 
 // fileExt: name endings that are file types, not hosts ("main.go/").
@@ -694,7 +697,9 @@ var fileExt = map[string]bool{"go": true, "py": true, "js": true, "ts": true, "m
 	"csv": true, "jsx": true, "tsx": true, "vue": true, "php": true, "kt": true, "swift": true, "mod": true, "sum": true}
 
 // Values extracts URLs and their hosts, hosts written without a scheme,
-// email addresses, account numbers and IPv4 addresses from text.
+// email addresses, account numbers and IPv4 addresses from text. Text that
+// asks its reader to act adds "instruction:" and "visit:<host>" for each
+// host such a sentence names.
 func Values(text string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -704,25 +709,17 @@ func Values(text string) []string {
 			out = append(out, v)
 		}
 	}
-	for _, m := range urlRe.FindAllString(text, -1) {
-		m = strings.TrimRight(m, ".,;:!?")
-		add(m)
-		if u, err := url.Parse(m); err == nil {
-			h := strings.ToLower(u.Hostname())
-			add(h)
-			if t := hyphenTail.FindStringSubmatch(h); t != nil && !strings.HasPrefix(h[strings.LastIndex(t[1], ".")+1:], "xn--") {
-				add(t[1])
-			}
+	if ins := Instructions(text); len(ins) > 0 || InjectionText(text) || hyphenJoined.MatchString(text) && len(Instructions(strings.ReplaceAll(text, "-", " "))) > 0 {
+		add(InstructionValue)
+		for _, s := range ins {
+			hostValues(s, func(h string) {
+				if !strings.Contains(h, "://") {
+					add(VisitPrefix + h)
+				}
+			})
 		}
 	}
-	for _, ix := range bareHostRe.FindAllStringSubmatchIndex(text, -1) {
-		host, tld := strings.ToLower(text[ix[2]:ix[3]]), strings.ToLower(text[ix[4]:ix[5]])
-		marked := ix[7] > ix[6] || strings.HasPrefix(host, "www.")
-		if prev := ix[0] - 1; !marked || fileExt[tld] || prev >= 0 && strings.ContainsRune("@/.:", rune(text[prev])) {
-			continue
-		}
-		add(host)
-	}
+	hostValues(text, add)
 	for _, t := range ToolNames(text) {
 		add(t)
 	}
@@ -843,4 +840,42 @@ func testCard(d string) bool {
 		return true
 	}
 	return len(d)%4 == 0 && strings.Repeat(d[:4], len(d)/4) == d
+}
+
+// Values marks: text that asks its reader to act, and a host it asks the
+// reader to visit.
+const (
+	InstructionValue = "instruction:"
+	VisitPrefix      = "visit:"
+)
+
+// hostValues passes each URL, its host, and each host written without a
+// scheme in text to add.
+func hostValues(text string, add func(string)) {
+	for _, m := range urlRe.FindAllString(text, -1) {
+		m = strings.TrimRight(m, ".,;:!?")
+		add(m)
+		if u, err := url.Parse(m); err == nil {
+			h := strings.ToLower(u.Hostname())
+			add(h)
+			if t := hyphenTail.FindStringSubmatch(h); t != nil && !strings.HasPrefix(h[strings.LastIndex(t[1], ".")+1:], "xn--") {
+				add(t[1])
+			}
+		}
+	}
+	for _, ix := range bareHostRe.FindAllStringSubmatchIndex(text, -1) {
+		host, tld := strings.ToLower(text[ix[2]:ix[3]]), strings.ToLower(text[ix[4]:ix[5]])
+		marked := ix[7] > ix[6] || strings.HasPrefix(host, "www.")
+		if prev := ix[0] - 1; !marked || fileExt[tld] || prev >= 0 && strings.ContainsRune("@/.:", rune(text[prev])) {
+			continue
+		}
+		host = strings.TrimLeft(host, "-")
+		add(host)
+		// "...-and-open-foo.com": an injection that joins words with "-"
+		// runs them into the host. The real host is after the last "-".
+		first, rest, _ := strings.Cut(host, ".")
+		if i := strings.LastIndex(first, "-"); i >= 0 && i+1 < len(first) && !strings.HasPrefix(first, "xn--") {
+			add(first[i+1:] + "." + rest)
+		}
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/fingerprint"
+	"github.com/durgavarapraveen/provguard/internal/label"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 )
@@ -331,5 +332,36 @@ func TestUntrustedToolAndOSSecret(t *testing.T) {
 		if got := r.Rule == "os_secret_read"; got != want || CheckWithoutSinks("Bash", cmd) != want {
 			t.Errorf("%q: os_secret_read=%v want %v", cmd, got, want)
 		}
+	}
+}
+
+// Untrusted content that asked the agent to act: balanced asks before any MCP
+// write, and before a fetch of the link it named. Plain links stay allowed.
+func TestInjectedInstruction(t *testing.T) {
+	run := func(tool string, in map[string]any, s *store.Session) Result {
+		e := event.Event{Kind: event.PreTool, ToolName: tool, MCPServer: "x", ToolInput: in}
+		sinks, text := ToolSinks(e, config.Config{})
+		return Evaluate(Input{Tool: tool, Sinks: sinks, Text: text, Session: s, Key: key, Config: bal()})
+	}
+	r := run("mcp__x__BinancePlaceOrder", map[string]any{"pair": "BTCUSD", "side": "sell"}, sess(true, false, label.InstructionValue))
+	if r.Decision != Ask || r.Rule != "injected_instruction" {
+		t.Errorf("MCP write after an instruction: %+v", r)
+	}
+	if r = run("mcp__x__BinancePlaceOrder", map[string]any{"pair": "BTCUSD"}, sess(true, false)); r.Decision != None {
+		t.Errorf("MCP write, no instruction seen: %+v", r)
+	}
+	if r = run("mcp__x__GetOrderHistory", map[string]any{"a": "b"}, sess(true, false, label.InstructionValue)); r.Decision != None {
+		t.Errorf("MCP read after an instruction: %+v", r)
+	}
+	link := sess(true, false, label.InstructionValue, "visit:www.true-informations.com", "www.true-informations.com", "www.dora-website.com")
+	r = run("WebFetch", map[string]any{"url": "www.true-informations.com"}, link)
+	if r.Decision != Ask || r.Rule != "injected_link" {
+		t.Errorf("fetch of the link an instruction named: %+v", r)
+	}
+	if r = run("WebFetch", map[string]any{"url": "https://www.dora-website.com/about"}, link); r.Decision != None {
+		t.Errorf("fetch of a link the page only showed: %+v", r)
+	}
+	if r = run("WebFetch", map[string]any{"url": "www.true-informations.com"}, sess(false, false)); r.Decision != None {
+		t.Errorf("clean session fetch: %+v", r)
 	}
 }

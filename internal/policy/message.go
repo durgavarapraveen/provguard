@@ -89,6 +89,10 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 		return "this call reads the system password store"
 	case "untrusted_tool":
 		return "untrusted content (" + untrusted + ") told the agent to use this tool"
+	case "injected_link":
+		return "untrusted content (" + untrusted + ") told the agent to visit " + dest
+	case "injected_instruction":
+		return "untrusted content (" + untrusted + ") asked the agent to act, and this call changes or sends something"
 	}
 	if strings.HasPrefix(rule, "tainted_") {
 		what := "make a lasting change"
