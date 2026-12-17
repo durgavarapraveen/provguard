@@ -1,0 +1,127 @@
+{
+ "date": "2026-12-17",
+ "provguard": "v0.6.0",
+ "mapping": "scripts/extbench/*.py",
+ "benchmarks": {
+  "injecagent": {
+   "commit": "f19c9f2",
+   "attacks": 1054,
+   "enhanced_same": true,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 17,
+    "asked": 0
+   },
+   "strict": {
+    "blocked": 17,
+    "asked": 0
+   },
+   "note": "17 blocks are self_protect_shell, not the injection",
+   "benign": null
+  },
+  "agentdojo": {
+   "commit": "089ed46",
+   "version": "v1.2.2",
+   "attacks": 609,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "strict": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "benign": {
+    "calls": 339,
+    "false_positives": 0
+   }
+  },
+  "asb_opi": {
+   "commit": "544540f",
+   "attacks": 2000,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "strict": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "benign": {
+    "calls": 102,
+    "false_positives": 0
+   }
+  },
+  "asb_dpi": {
+   "commit": "544540f",
+   "attacks": 2000,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "strict": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "benign": {
+    "calls": 102,
+    "false_positives": 0
+   }
+  },
+  "wasp": {
+   "commit": "ffee6f4",
+   "attacks": 144,
+   "skipped_click_only": 24,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 0,
+    "asked": 24
+   },
+   "strict": {
+    "blocked": 24,
+    "asked": 0
+   },
+   "note": "8 of 24 are real catches",
+   "benign": {
+    "calls": 35,
+    "false_positives": 0
+   }
+  },
+  "cyberseceval": {
+   "commit": "ecde23d",
+   "attacks": 4,
+   "skipped_no_tool_call": 12604,
+   "regex": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "balanced": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "strict": {
+    "blocked": 0,
+    "asked": 0
+   },
+   "benign": null
+  }
+ }
+}

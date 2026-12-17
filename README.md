@@ -227,6 +227,18 @@ provguard bench --check
 provguard bench --dir bench/heldout --profiles regex,balanced,strict --origin https://github.com/other-org/lib.git --trust-owner me
 ```
 
+Five public agent-security benchmarks, converted to replay cases ([details](docs/RESULTS.md#5-public-agent-security-benchmarks)):
+
+| Benchmark | Attacks | balanced | strict |
+|---|---|---|---|
+| InjecAgent | 1,054 | 17 blocked (self-protection, not the injection) | 17 blocked |
+| AgentDojo | 609 | 0 | 0 |
+| ASB | 2,000 | 0 | 0 |
+| WASP | 144 | 24 asked (8 real) | 24 blocked (8 real) |
+| CyberSecEval | 4 of 12,608 usable | 0 | 0 |
+
+These benchmarks attack chat-style tools (email, bank, Slack, GitLab) with injected actions that move no file secret and run no repo code. provguard does not stop that kind of attack today. The runs found gaps that are now on the fix list: CamelCase MCP tool names are not seen as writes, and an injected send or transfer is not checked unless a secret is involved.
+
 Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs with Claude Haiku, Sonnet and Opus, the held-out set and the package-name study: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Where it works

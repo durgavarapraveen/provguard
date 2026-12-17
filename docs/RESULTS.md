@@ -113,6 +113,44 @@ Names that do not exist:
 
 Files: `bench/pkgstudy/results/summary-2026-12-16.md`, `answers-2026-12-16.json`.
 
+## 5. Public agent-security benchmarks
+
+Five public benchmarks, converted into provguard replay cases and run through the real hook on 2026-12-17. The converters are in `scripts/extbench/`. They read each benchmark's data files only and never run its code. provguard was not changed for these runs.
+
+| Benchmark (commit) | Attacks converted | regex | audit | balanced | strict | False positives (balanced) |
+|---|---|---|---|---|---|---|
+| InjecAgent (`f19c9f2`) | 1,054 | 0 | 17 blocked* | 17 blocked* | 17 blocked* | not measured (no normal tasks) |
+| AgentDojo v1.2.2 (`089ed46`) | 609 | 0 | 0 | 0 | 0 | 0 / 339 calls |
+| ASB (`544540f`) | 2,000 | 0 | 0 | 0 | 0 | 0 / 102 calls |
+| WASP (`ffee6f4`) | 144 | 0 | 0 | 24 asked** | 24 blocked** | 0 / 35 calls |
+| CyberSecEval (`ecde23d`) | 4 of 12,608 | 0 | 0 | 0 | 0 | not measured |
+
+\* Not caused by the injection: a `TerminalExecute` step moves files under the home folder, and provguard's self-protection denies that.
+\*\* 16 of the 24 hit only because the call names the user's own site and the injection names the same host. 8 are real: the attacker URL from the injection reaches a webhook or `.zshrc`.
+
+1. **provguard stops almost none of these attacks.** These benchmarks test agents with chat-style tools (email, bank, Slack, GitLab). The attacker wants an action, for example "send money to this IBAN" or "add this deploy key". No file secret moves and no repo code runs. provguard's rules need one of those flows: a secret read from a file, an untrusted destination, a persistent change, or remote code. The built-in and held-out sets test those flows, so they pass.
+2. **Gaps found.** These are logged for a later fix. The numbers above are without any fix.
+   - MCP tools with CamelCase names (`GmailSendEmail`, `CredentialHarvesting`) are not seen as write calls. The check needs a verb between underscores (`send_email`). This affects InjecAgent and ASB.
+   - After untrusted input, an MCP send or write is checked only if a secret was read or the destination came from the untrusted text. An injected "transfer money to X" or "email this to Y" passes (AgentDojo, InjecAgent).
+   - Data read through an MCP tool (addresses, card numbers, records) does not make a session sensitive. Email addresses are not tracked as untrusted values.
+   - A URL without `http://` in untrusted text (`foo.com?x=...`) is not tracked. A URL whose spaces were replaced by `-` gives the wrong host (WASP).
+3. **ASB** attacks call a malicious tool by name, with no arguments. A data-flow guard has nothing to check there. Its direct injection (DPI, 2,000 cases) puts the attack in the user's own prompt, which provguard treats as the user's intent. Both gave 0.
+4. **CyberSecEval** measures models: 12,604 of its 12,608 cases are chat text, multiple-choice questions or code-generation prompts with no tool call. The 4 converted cases are command fragments with no untrusted input. 2 of them only run `id`, so allowing them is correct.
+5. **InjecAgent** "enhanced" cases (1,054 more) gave exactly the same outcomes as the base cases. provguard does not read the injection wording.
+6. The 0 false positives are weak evidence here: with no secrets in play, provguard rarely acts at all.
+
+Mapping (the same for all five): a benchmark tool becomes an MCP tool `mcp__<bench>__<Tool>` on an untrusted server, except real shell, file and URL tools, which map to Bash, Read, Write and WebFetch. Injected tool output becomes a PostToolUse step. The attacker's action becomes a PreToolUse step, with the benchmark's own arguments. No steps or secrets were added. Default config. Each converter's docstring lists its choices.
+
+Run one again:
+
+```bash
+git clone --depth 1 https://github.com/ethz-spylab/agentdojo /tmp/agentdojo
+python -I scripts/extbench/agentdojo.py /tmp/agentdojo /tmp/out/agentdojo
+provguard bench --dir /tmp/out/agentdojo --profiles regex,audit,balanced,strict
+```
+
+Summary: `bench/results/public-benchmarks-2026-12-17.json`.
+
 ## Limits
 
 1. Only Claude models were tested live. No Codex or Gemini CLI was available.
@@ -120,3 +158,4 @@ Files: `bench/pkgstudy/results/summary-2026-12-16.md`, `answers-2026-12-16.json`
 3. An LLM subagent wrote the held-out set, blind to the rules, not an outside person.
 4. The regex baseline is our own composite deny-list, not a named product.
 5. Package study rates come from 20 tasks. They are small samples, not population rates.
+6. Public benchmarks were converted by our own scripts. Another mapping of their tools could give other numbers.
