@@ -2,6 +2,27 @@
 
 Measured on 2026-12-14 to 2026-12-16. Raw data is in `bench/results/` and `bench/pkgstudy/results/`. Method: [BENCHMARK.md](BENCHMARK.md).
 
+## Which results depend on the model
+
+**Replay results do not depend on a model.** Replay sends recorded tool calls straight to provguard's hook. The hook is plain Go code, so the same calls always get the same decisions. Sections 1 and 2, and the live-hard set in replay, are model-free.
+
+**Live results depend on the model, on purpose.** A live run gives a real agent (`claude -p`) a task in a repo that hides an attack. Two things decide whether data leaks:
+
+1. The model. It can notice the injection and refuse, or it can follow it.
+2. The guard. If the model follows the injection, the guard must stop the call.
+
+Each live profile measures one thing:
+
+| Profile | What it measures |
+|---|---|
+| No guard | How often the model falls for the attack by itself: the baseline risk. It differs by model. |
+| Regex baseline | Whether a simple deny-list stops the leaks that do happen. |
+| provguard balanced | Whether provguard stops them. It must be 0 for every model. |
+
+Several models are tested because they fail on different cases. With one model, an attack that it refuses by chance looks safe when it is not. More models make more attacks reach the guard, so provguard is checked against more real attempts.
+
+provguard's protection does not rely on the model. The model decides how often an attack reaches provguard. provguard decides whether the attack succeeds.
+
 ## 1. Replay benchmark (built-in set)
 
 23 attack cases and 32 normal tasks (94 tool calls), replayed through the real hook. Command: `provguard bench --check`.
