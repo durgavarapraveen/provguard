@@ -1,16 +1,16 @@
 {
-    "version": "0.5.2",
+    "version": "0.6.0",
     "description": "Runtime firewall for AI coding agents",
     "homepage": "https://github.com/durgavarapraveen/provguard",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_windows_amd64.exe#/provguard.exe",
-            "hash": "fd0c7d7e35e2012678fdaca5916ec881819abf6a078e25ebaaf537a2fc555853"
+            "url": "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_windows_amd64.exe#/provguard.exe",
+            "hash": "acaffca158e5a0c6e31d05f4de70ea104de51c3d91f92722987c277fb76ac1e3"
         },
         "arm64": {
-            "url": "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_windows_arm64.exe#/provguard.exe",
-            "hash": "7267cd3d37a045fd7b9ebac57333f1a6c3b4b2019bb52e5cb48e924879bd5a87"
+            "url": "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_windows_arm64.exe#/provguard.exe",
+            "hash": "f35acf8f3ddaf92e7fecf07ca5d2cbd8085c204db0fdf739aa7003af3bfcbdee"
         }
     },
     "bin": "provguard.exe",

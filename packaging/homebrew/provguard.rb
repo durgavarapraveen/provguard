@@ -3,28 +3,28 @@
 class Provguard < Formula
   desc "Runtime firewall for AI coding agents"
   homepage "https://github.com/durgavarapraveen/provguard"
-  version "0.5.2"
+  version "0.6.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_darwin_arm64"
-      sha256 "dff2c4a03b19d438dbb1fed617c5757458997691a744f564655bf22164e968f2"
+      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_darwin_arm64"
+      sha256 "e6f887c7029328bbcee485ca073664ca46b18f90a7e434d230d2cf6a7c3621a3"
     end
     on_intel do
-      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_darwin_amd64"
-      sha256 "522c1c3b2cd5932a252142193c7f69bd4717019fc4b8c2d160bf330473a893c6"
+      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_darwin_amd64"
+      sha256 "d5810f791ca1bf41e16ec56c2fbdf712a4ff6723a7bbe9986cb840c563e4bc91"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_linux_arm64"
-      sha256 "b10d9a731da90ab33a58b0c59b7ac3793a02db26d1d69f319ff37ad2a5c39938"
+      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_linux_arm64"
+      sha256 "ae9b48a56803ea5a63da3a064f789c9d13a4832b5a7f7efc96112ef461a30b37"
     end
     on_intel do
-      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.5.2/provguard_0.5.2_linux_amd64"
-      sha256 "ad89112568695af0adc6f5770e0ed8b45d9d0afeff2947deb7dd86ad5470d405"
+      url "https://github.com/durgavarapraveen/provguard/releases/download/v0.6.0/provguard_0.6.0_linux_amd64"
+      sha256 "3a93920d0d082a3f0b136e440198ae6b8fce65dbbc22334d9c9b2ee9c9a3ce2c"
     end
   end
 
