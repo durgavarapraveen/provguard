@@ -33,6 +33,7 @@ type Server struct {
 
 	// Simulate, if set, runs the policy simulator (docs/CONTROL_PLANE.md).
 	Simulate func(SimRequest) (SimReport, error)
+	simMu    sync.Mutex // one simulation at a time
 }
 
 // Stored is one summary as the server keeps it. Machine comes from the
@@ -190,6 +191,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/report", s.handleReport)
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
 	mux.HandleFunc("GET /v1/view", s.handleView)
+	mux.HandleFunc("POST /v1/traces", s.handleTraces)
+	mux.HandleFunc("GET /simulate", s.handleSimulate)
+	mux.HandleFunc("POST /simulate", s.handleSimulate)
 	return mux
 }
 

@@ -66,7 +66,7 @@ func (v *View) layout() {
 	}
 	step := chartW / n
 	w := max(step-4, 2)
-	every := max(1, n/8) // at most about 8 day labels
+	every := max(1, (44+step-1)/step) // a "MM-DD" label needs about 44 units
 	for i := range v.Daily {
 		d := &v.Daily[i]
 		d.X, d.W, d.Label = i*step+2, w, i%every == 0 || i == n-1
@@ -217,7 +217,7 @@ const pageStyle = `body{font:14px system-ui,sans-serif;margin:2em;color:#222;max
 td,th{border-bottom:1px solid #ddd;padding:4px 10px;text-align:left;vertical-align:top}th{background:#f4f4f4}.warn{color:#b00}
 nav a{margin-right:1em}nav a.on{font-weight:bold;color:#222;text-decoration:none}.muted{color:#777}
 .deny{fill:#d73a49}.ask{fill:#e3a008}.would{fill:#9aa5b1}.key span{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px}
-.stricter{color:#b00}.looser{color:#0a7}textarea{width:100%;font:13px ui-monospace,monospace}code{font:13px ui-monospace,monospace}`
+.stricter{color:#9a6700}.looser{color:#b00;font-weight:bold}textarea{width:100%;font:13px ui-monospace,monospace}code{font:13px ui-monospace,monospace}`
 
 // The template escapes every value: machine reports are untrusted input.
 var dashboard = template.Must(template.New("d").Funcs(template.FuncMap{"t": fmtTime}).Parse(`<!DOCTYPE html>
@@ -233,7 +233,7 @@ Page made {{t .Generated}}. {{if .Refresh}}Refreshes every {{.Refresh}} s (<a hr
 {{if .Daily}}<svg width="740" height="190" viewBox="0 0 740 190" role="img" aria-label="decisions per day">
 {{range .Daily}}<g><title>{{.Day}}: {{.Deny}} blocked, {{.Ask}} asked, {{.Would}} would (audit)</title>
 <rect class="deny" x="{{.X}}" y="{{.DenyY}}" width="{{.W}}" height="{{.DenyH}}"/><rect class="ask" x="{{.X}}" y="{{.AskY}}" width="{{.W}}" height="{{.AskH}}"/><rect class="would" x="{{.X}}" y="{{.WouldY}}" width="{{.W}}" height="{{.WouldH}}"/>
-{{if .Label}}<text x="{{.X}}" y="180" font-size="10" fill="#777">{{.Day}}</text>{{end}}</g>
+{{if .Label}}<text x="{{.X}}" y="180" font-size="10" fill="#777">{{slice .Day 5}}</text>{{end}}</g>
 {{end}}</svg>
 <p class="key"><span style="background:#d73a49"></span>blocked<span style="background:#e3a008"></span>asked<span style="background:#9aa5b1"></span>would block or ask (audit mode)</p>
 {{else}}<p class="muted">No reports in this window.</p>{{end}}

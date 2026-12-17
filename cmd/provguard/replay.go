@@ -296,7 +296,10 @@ func replayTrace(realHome string, entries []trace.Entry, cfg map[string]any) ([]
 	if err := os.WriteFile(filepath.Join(tmp, "config.json"), b, 0o600); err != nil {
 		return nil, err
 	}
-	homes := strings.NewReplacer(realHome, tmp, filepath.ToSlash(realHome), filepath.ToSlash(tmp))
+	homes := strings.NewReplacer() // traces from another machine: no home to map
+	if realHome != "" {
+		homes = strings.NewReplacer(realHome, tmp, filepath.ToSlash(realHome), filepath.ToSlash(tmp))
+	}
 	out := make([]replayed, len(entries))
 	for i, e := range entries {
 		p, err := mapStrings(e.Payload, homes.Replace)

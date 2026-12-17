@@ -389,7 +389,8 @@ provguard team upload on                     # optional: rule, decision, tool, a
 - **Local config can only make it stricter.** The mode is a floor, self-protection is always on, lists of blocked things are added, and a team's trust lists cap yours. The exact rules: [docs/CONTROL_PLANE.md](docs/CONTROL_PLANE.md).
 - **Sync is in the background.** A session start runs `provguard team sync` in its own process at most every 10 minutes. A failed sync keeps the last good bundle.
 - **Private by default.** Nothing is sent until you enroll; audit summaries only after `team upload on`. They never hold commands, paths, prompts or file contents.
-- **The dashboard** (`/`, the dashboard token as the password) shows decisions by rule, machines with last contact and missing reports, and recent blocks.
+- **The dashboard** (`/`, the dashboard token as the password) reloads every 30 s and shows decisions per day and by rule as charts, machines with last contact and missing reports, and recent blocks, for a window of 24 hours, 7 days, 30 days or all. `GET /v1/view` gives the same data as JSON.
+- **The policy simulator** (`/simulate`, or `provguard server simulate policy.json`) replays the traces that machines upload (opt-in: `provguard team upload-traces on`, with `config record-traces on`) under the published policy and a candidate, and lists every call that would become looser or stricter before you publish.
 
 ### Advanced keys
 

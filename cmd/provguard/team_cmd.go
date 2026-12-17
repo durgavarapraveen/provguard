@@ -30,6 +30,7 @@ Admin:
 Developer machine (you, not your agent: provguard blocks agents from these):
   provguard team enroll <url> <token> <pubkey>   join a team server; pins the admin key
   provguard team upload on|off             send redacted audit summaries (rule, decision, tool, time)
+  provguard team upload-traces on|off      send redacted traces for the server's policy simulator
   provguard team leave                     leave the team; local config applies alone again
 
 Any:
@@ -62,6 +63,8 @@ func runTeam(args []string, stdout, stderr io.Writer) int {
 		return teamEnroll(home, args[1:], stdout, stderr)
 	case "upload":
 		return teamUpload(home, args[1:], stdout, stderr)
+	case "upload-traces":
+		return teamUploadTraces(home, args[1:], stdout, stderr)
 	case "leave":
 		if err := team.Leave(home); err != nil {
 			fmt.Fprintln(stderr, "provguard:", err)
@@ -229,6 +232,33 @@ func teamUpload(home string, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func teamUploadTraces(home string, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] != "on" && args[0] != "off" {
+		fmt.Fprintln(stderr, "usage: provguard team upload-traces on|off")
+		return 2
+	}
+	en, ok, err := team.LoadEnrollment(home)
+	if err != nil || !ok {
+		fmt.Fprintln(stderr, "provguard: not enrolled (provguard team enroll)")
+		return 1
+	}
+	en.UploadTraces = args[0] == "on"
+	if err := team.SaveEnrollment(home, en); err != nil {
+		fmt.Fprintln(stderr, "provguard:", err)
+		return 1
+	}
+	if !en.UploadTraces {
+		fmt.Fprintln(stdout, "Trace upload off. Traces already sent stay on the server until its admin deletes them.")
+		return 0
+	}
+	fmt.Fprintln(stdout, "Trace upload on. Each sync sends the recorded calls (`provguard config record-traces on`) to the team server, for its policy simulator.")
+	fmt.Fprintln(stdout, "They are redacted on this machine: secrets become pseudonyms. Commands, paths and tool output are sent in that redacted form.")
+	if cfg, err := config.Load(home); err == nil && !cfg.RecordTraces {
+		fmt.Fprintln(stdout, "Note: trace recording is off, so there is nothing to send yet. Turn it on: provguard config record-traces on")
+	}
+	return 0
+}
+
 func teamSync(home string, quiet bool, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), syncTimeout)
 	defer cancel()
@@ -252,6 +282,9 @@ func teamSync(home string, quiet bool, stdout, stderr io.Writer) int {
 	}
 	if res.Uploaded > 0 {
 		fmt.Fprintf(stdout, "Uploaded %d summaries.\n", res.Uploaded)
+	}
+	if res.TracesUploaded > 0 {
+		fmt.Fprintf(stdout, "Uploaded %d trace entries.\n", res.TracesUploaded)
 	}
 	return 0
 }
@@ -326,6 +359,7 @@ const serverUsage = `provguard server - the team server (docs/CONTROL_PLANE.md)
   provguard server add-machine NAME --dir D      register a machine; prints its token
   provguard server remove-machine NAME --dir D   revoke a machine's token
   provguard server publish bundle.json --dir D   hand out this bundle (must be newer)
+  provguard server simulate policy.json --dir D  replay uploaded traces under this policy; exit 1 if looser
   provguard server run --dir D [--addr 127.0.0.1:8787] [--tls-cert F --tls-key F]
                                                  serve the API and the dashboard (/)
 `
@@ -383,12 +417,32 @@ func runServer(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "Published version %d (expires %s).\n", p.Version, p.Expires.UTC().Format(time.RFC3339))
+	case "simulate":
+		b, err := os.ReadFile(pos)
+		if err != nil {
+			return fail(err)
+		}
+		p, err := team.ParsePolicy(b)
+		if err != nil {
+			return fail(err)
+		}
+		s.Simulate = simulateTraces
+		rep, err := s.SimulateWith(p)
+		if err != nil {
+			return fail(err)
+		}
+		printSimReport(stdout, rep)
+		if rep.Looser > 0 {
+			return 1
+		}
 	case "run":
 		if (*cert == "") != (*key == "") {
 			return fail(errors.New("give both --tls-cert and --tls-key"))
 		}
+		s.Simulate = simulateTraces
+		// A simulation replays many calls: give the page time to answer.
 		srv := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
+			ReadTimeout: 30 * time.Second, WriteTimeout: 5 * time.Minute}
 		fmt.Fprintf(stdout, "provguard server on %s (folder %s)\n", *addr, *dir)
 		var err error
 		if *cert != "" {
