@@ -31,6 +31,7 @@ Start here:
   provguard demo                    see it stop two attacks, in a temp folder
   provguard status                  this folder's latest session: trust state, title, folder (also a status line)
   provguard sessions [-n N]         recent sessions with their icon, short id, title and folder
+  provguard files [list [DIR] | clear PATH... --yes]  labeled files; clear a wrong label
   provguard review [--days N]       what it stopped, and what to do next
   provguard config [setting value]  show or change settings
 
@@ -111,6 +112,8 @@ func main() {
 		os.Exit(runAllow(os.Args[2:], os.Stdout))
 	case "config":
 		os.Exit(runConfig(os.Args[2:], os.Stdout, os.Stderr))
+	case "files":
+		os.Exit(runFiles(os.Args[2:], os.Stdout, os.Stderr))
 	case "sessions":
 		os.Exit(runSessions(os.Args[2:], os.Stdout))
 	case "pkg":

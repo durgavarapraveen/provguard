@@ -939,6 +939,11 @@ func checkSelfCommands(an *shell.Analysis) Verdict {
 					if next != "status" && next != "sync" && next != "help" {
 						return deny("self_protect_install", "blocked an agent from changing provguard's team settings (provguard team "+next+")")
 					}
+				case "files":
+					// Listing is fine; clearing a file's label is the user's call.
+					if i+1 < len(args) && strings.EqualFold(strings.Trim(args[i+1], `'",`), "clear") {
+						return deny("self_protect_install", "blocked an agent from clearing provguard file labels (provguard files clear)")
+					}
 				case "config":
 					// Reading the settings is fine; changing them is the user's call.
 					if i+1 < len(args) {

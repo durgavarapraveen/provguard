@@ -19,31 +19,67 @@ const maxScript = 1 << 20
 // persistence, remote code); file writes and deletes inside a build are
 // normal work. The second result is the code, for the secret scan.
 func ScriptSinks(an *shell.Analysis, cwd string) ([]shell.Sink, string) {
-	if an == nil {
-		return nil, ""
-	}
-	var sinks []shell.Sink
-	var code []string
-	for _, c := range an.Cmds {
-		for _, f := range shell.ScriptFiles(c) {
-			b := readScript(f, cwd)
-			if b == nil {
-				continue
-			}
-			src := scriptCode(c, f, b)
-			if src == "" {
-				continue
-			}
-			code = append(code, src)
-			for _, s := range sourceSinks(c, f, src) {
-				if s.Class == shell.Egress || s.Class == shell.Persist || s.Class == shell.ExecRemote {
-					sinks = append(sinks, s)
+	sinks, code, _ := ScriptRun(an, cwd)
+	return sinks, code
+}
+
+// maxScriptDepth bounds how deep ScriptRun follows scripts that run
+// scripts (npm test -> pretest -> node scripts/check.js).
+const maxScriptDepth = 3
+
+// ScriptRun is ScriptSinks that also returns the script files it read, so
+// the caller can tell whether the code came from an untrusted source. Code
+// that runs another script file (a package.json script, a Makefile recipe,
+// a shell script) is followed up to maxScriptDepth levels.
+func ScriptRun(an *shell.Analysis, cwd string) (sinks []shell.Sink, code string, files []string) {
+	var parts []string
+	seen := map[string]bool{}
+	var walk func(an *shell.Analysis, depth int)
+	walk = func(an *shell.Analysis, depth int) {
+		if an == nil || depth > maxScriptDepth {
+			return
+		}
+		for _, c := range an.Cmds {
+			for _, f := range shell.ScriptFiles(c) {
+				abs := f
+				if !filepath.IsAbs(abs) && cwd != "" {
+					abs = filepath.Join(cwd, abs)
 				}
+				b := readScript(f, cwd)
+				if b == nil {
+					continue
+				}
+				src := scriptCode(c, f, b)
+				key := abs + "\x00" + src
+				if src == "" || seen[key] {
+					break
+				}
+				seen[key] = true
+				files = append(files, abs)
+				parts = append(parts, src)
+				for _, s := range sourceSinks(c, f, src) {
+					if s.Class == shell.Egress || s.Class == shell.Persist || s.Class == shell.ExecRemote {
+						sinks = append(sinks, s)
+					}
+				}
+				if shellCode(c, f) {
+					walk(shell.Analyze(src, shell.Bash), depth+1)
+				}
+				break // make: the first Makefile found is the one make reads
 			}
-			break // make: the first Makefile found is the one make reads
 		}
 	}
-	return sinks, strings.Join(code, "\n")
+	walk(an, 1)
+	return sinks, strings.Join(parts, "\n"), files
+}
+
+// shellCode reports whether the code c runs from f is shell code, whose
+// commands may run further script files.
+func shellCode(c shell.Cmd, f string) bool {
+	base := strings.ToLower(filepath.Base(f))
+	ext := strings.ToLower(filepath.Ext(f))
+	return base == "package.json" || c.Name == "make" || c.Name == "gmake" ||
+		c.Name == "sh" || c.Name == "bash" || c.Name == "zsh" || c.Name == "dash" || ext == ".sh"
 }
 
 func readScript(f, cwd string) []byte {

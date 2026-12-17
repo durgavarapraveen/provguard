@@ -47,6 +47,14 @@ Each entry is one file:
 4. **Bound.** At most 2000 entries; entries older than 30 days go first.
    Over the cap, the oldest entries go.
 
+## Clearing a label
+
+Labels pass from file to file, so one wrong label can spread to every
+session that reads the file. `provguard files` lists the labeled files, and
+`provguard files clear PATH --yes` removes a label. Sessions that already
+read the file keep their labels (`provguard reset`). Agents cannot run
+`files clear` (self-protection).
+
 ## Explanation
 
 Each `deny` or `ask` (and each `would` in audit mode) records `causes` in the
@@ -62,7 +70,14 @@ agents cannot read, write, delete or move it (`internal/protect`).
 
 ## Limits
 
-- Content copied by a program provguard cannot see (a script that reads one
-  file and writes another) does not carry the labels.
+- A program provguard cannot follow (a script, a build step, `python -c`)
+  is handled coarsely. If its command or script text names a labeled file,
+  the session gets that file's labels. Files that changed in the working
+  folder during the call also get those labels, and so do the session's
+  own labels. A program that finds a labeled file without naming it (a
+  glob, a path built at run time) does not pass its labels. A file another
+  process changes during the call can get labels it should not have.
+  `.git`, `node_modules`, `vendor` and virtualenv folders are skipped. The
+  walk stops after 20,000 entries or 200 changed files.
 - A file over 32 MiB is not hashed, so it is not tracked.
 - Two sessions that write the same file at once: the later write wins.

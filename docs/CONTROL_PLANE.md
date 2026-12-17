@@ -31,7 +31,7 @@ sign a bundle).
 | Install a weaker policy | Bundles are verified with the admin public key pinned at enrollment. The server does not hold the private key. A bundle is verified again on every hook call, so a changed file on disk does not apply. A bundle that fails verification applies the balanced profile as a floor. |
 | Replay an old, looser bundle | The client keeps the highest version it accepted. It accepts only a higher version. |
 | Install a stale bundle that was never seen (new machine, old capture) | Each bundle has an expiry. An expired bundle is refused at sync. |
-| Block the network so the bundle expires and policy falls off | A bundle that is already in force stays in force after it expires. Expiry gates acceptance only. `team status` and the dashboard show it. |
+| Block the network so the bundle expires and policy falls off | A bundle that is already in force stays in force after it expires. Expiry gates acceptance only. `team status`, `doctor` (MEDIUM finding) and the dashboard show it. |
 | Loosen policy in local config | Merge rules below: local settings can only make team policy stricter. |
 | Change team settings with provguard commands | `team enroll`, `team leave`, `team upload`, `team keygen`, `team sign` are user-only. Self-protection blocks them, as for `config` and `allow`. `team status` and `team sync` stay allowed: they cannot loosen anything. |
 | Read the machine token to forge reports | The token is in `<home>/team/`, which self-protection treats like the HMAC key: no reads, no writes. |

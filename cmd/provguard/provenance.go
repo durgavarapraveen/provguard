@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,10 +38,15 @@ type fileFlow struct {
 	grepDir string   // a folder Grep searched
 	writes  []fileWrite
 	args    []string // shell arguments: labeled ones pass to the writes
+	// prog is the code a shell call ran (the command plus the scripts it
+	// runs). Labeled files it names pass their labels to the session and
+	// to the files that changed during the call (since).
+	prog  string
+	since time.Time
 }
 
 func (f fileFlow) empty() bool {
-	return len(f.reads) == 0 && f.grepDir == "" && len(f.writes) == 0
+	return len(f.reads) == 0 && f.grepDir == "" && len(f.writes) == 0 && f.prog == ""
 }
 
 // filesOf returns the file flow of a PostToolUse event.
@@ -64,6 +71,7 @@ func filesOf(e event.Event) fileFlow {
 			f.reads = append(f.reads, abs(p))
 		}
 		an := shell.AnalyzeUnknown(cmd)
+		f.prog = programText(cmd, an, abs)
 		for _, w := range an.Writes {
 			if w.Dynamic || (w.Op != "write" && w.Op != "append") {
 				continue
@@ -123,6 +131,10 @@ func readHits(prov *provenance.Store, f fileFlow, e event.Event, text string) (h
 		h, s := prov.Under(f.grepDir, text)
 		hits, stale = append(hits, h...), append(stale, s...)
 	}
+	if f.prog != "" && e.Cwd != "" {
+		h, s := prov.Under(e.Cwd, f.prog)
+		hits, stale = append(hits, h...), append(stale, s...)
+	}
 	out := hits[:0]
 	for _, h := range hits {
 		if h.Entry.Session != e.SessionID {
@@ -166,7 +178,7 @@ func hasReason(src []store.Source, reason string) bool {
 // after the call (s), the secrets in each file, and the labeled files a
 // shell command named (cp notes.md x.md).
 func recordWrites(home string, e event.Event, f fileFlow, prov *provenance.Store, s *store.Session) error {
-	if len(f.writes) == 0 || prov == nil {
+	if prov == nil || len(f.writes) == 0 && f.since.IsZero() {
 		return nil
 	}
 	var passed provenance.Labels
@@ -174,6 +186,23 @@ func recordWrites(home string, e event.Event, f fileFlow, prov *provenance.Store
 		for _, h := range hits {
 			passed.Merge(h.Entry)
 		}
+	}
+	if f.prog != "" && e.Cwd != "" {
+		hits, _ := prov.Under(e.Cwd, f.prog)
+		for _, h := range hits {
+			passed.Merge(h.Entry)
+		}
+	}
+	// A program can write files provguard cannot name. When labels are in
+	// play, the files that changed in the working folder during the call
+	// get them.
+	if !f.since.IsZero() && e.Cwd != "" && (!passed.Empty() || s.Tainted || s.Sensitive) {
+		for _, p := range changedSince(e.Cwd, f.since) {
+			f.writes = append(f.writes, fileWrite{path: p})
+		}
+	}
+	if len(f.writes) == 0 {
+		return nil
 	}
 	var key fingerprint.Key
 	if len(s.Fingerprints) > 0 {
@@ -245,4 +274,134 @@ func fileSecrets(home, p string, s *store.Session, key *fingerprint.Key) ([]stri
 		}
 	}
 	return fps, len(ms) > 0 || len(fps) > 0
+}
+
+// interpreters run code given inline (python -c, node -e).
+var interpreters = map[string]bool{"python": true, "python3": true, "node": true, "ruby": true, "perl": true,
+	"php": true, "deno": true, "bun": true, "pwsh": true, "powershell": true}
+
+// programText returns the code a shell call runs that provguard cannot
+// follow file by file: the command and the scripts it runs. It is "" for a
+// call that runs no script, build step or inline interpreter code.
+func programText(cmd string, an *shell.Analysis, abs func(string) string) string {
+	var b strings.Builder
+	runs := false
+	for _, c := range an.Cmds {
+		for _, sf := range shell.ScriptFiles(c) {
+			fh, err := os.Open(abs(sf))
+			if err != nil {
+				continue
+			}
+			code, _ := io.ReadAll(io.LimitReader(fh, maxSecretScan))
+			fh.Close()
+			b.WriteString("\n")
+			b.Write(code)
+			runs = true
+		}
+		if interpreters[c.Name] {
+			for _, a := range c.Args[1:] {
+				if a == "-c" || a == "-e" || a == "--eval" || strings.EqualFold(a, "-command") {
+					runs = true
+				}
+			}
+		}
+	}
+	if !runs {
+		return ""
+	}
+	return cmd + b.String()
+}
+
+// changedSince caps the walk of changedSince, so a huge folder costs a
+// bounded time.
+const (
+	maxWalk    = 20000
+	maxChanged = 200
+)
+
+// skipDirs are folders a build rewrites wholesale or that hold no code
+// the user writes; labeling them would only add noise.
+var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": true, ".venv": true,
+	"venv": true, "__pycache__": true, ".provguard": true}
+
+// changedSince returns the regular files under dir modified at or after
+// since (less one second for coarse file-system clocks).
+func changedSince(dir string, since time.Time) []string {
+	cut := since.Add(-time.Second)
+	var out []string
+	n := 0
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if n++; n > maxWalk || len(out) >= maxChanged {
+			return filepath.SkipAll
+		}
+		if d.IsDir() {
+			if p != dir && skipDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if fi, err := d.Info(); err == nil && !fi.ModTime().Before(cut) {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
+}
+
+// runPath is where PreToolUse notes when a call that runs a program
+// started, for the PostToolUse of the same call.
+func runPath(home string, e event.Event) string {
+	h := sha256.Sum256([]byte(e.SessionID + "\x00" + e.ToolUseID))
+	return filepath.Join(home, "runs", hex.EncodeToString(h[:8]))
+}
+
+// noteRun records the start of a call that runs a program.
+func noteRun(home string, e event.Event, an *shell.Analysis) {
+	if e.ToolUseID == "" || an == nil {
+		return
+	}
+	cmd, _ := e.ToolInput["command"].(string)
+	if c, ok := label.CommandTool(e); ok {
+		cmd = c
+	}
+	if programText(cmd, an, func(p string) string { return absIn(e.Cwd, p) }) == "" {
+		return
+	}
+	p := runPath(home, e)
+	if os.MkdirAll(filepath.Dir(p), 0o700) == nil {
+		_ = os.WriteFile(p, []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600)
+	}
+}
+
+// takeRun returns and removes the start time noteRun recorded.
+func takeRun(home string, e event.Event) (time.Time, bool) {
+	if e.ToolUseID == "" {
+		return time.Time{}, false
+	}
+	p := runPath(home, e)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return time.Time{}, false
+	}
+	_ = os.Remove(p)
+	t, err := time.Parse(time.RFC3339Nano, string(b))
+	return t, err == nil
+}
+
+// gcRuns removes start notes whose PostToolUse never came (a denied or
+// interrupted call).
+func gcRuns(home string, now time.Time) {
+	dir := filepath.Join(home, "runs")
+	es, _ := os.ReadDir(dir)
+	for _, x := range es {
+		if fi, err := x.Info(); err == nil && now.Sub(fi.ModTime()) > 24*time.Hour {
+			_ = os.Remove(filepath.Join(dir, x.Name()))
+		}
+	}
 }

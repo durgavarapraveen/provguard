@@ -13,6 +13,7 @@ import (
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/event"
 	"github.com/durgavarapraveen/provguard/internal/provenance"
+	"github.com/durgavarapraveen/provguard/internal/shell"
 	"github.com/durgavarapraveen/provguard/internal/store"
 )
 
@@ -172,6 +173,47 @@ func TestShellCopyAndRead(t *testing.T) {
 	}
 }
 
+// A script that copies a labeled file: provguard cannot follow the copy
+// inside the program, so the files that changed during the call get the
+// labels of the labeled files the script names.
+func TestScriptCopyCarriesLabels(t *testing.T) {
+	p := newProvEnv(t)
+	p.taintWeb("A")
+	p.write("A", "Write", "notes.md", "web text")
+	os.WriteFile(filepath.Join(p.work, "copy.py"), []byte("open('out.md','w').write(open('notes.md').read())\n"), 0o600)
+	os.WriteFile(filepath.Join(p.work, "old.md"), []byte("untouched"), 0o600)
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(p.work, "old.md"), old, old)
+	os.Chtimes(filepath.Join(p.work, "copy.py"), old, old)
+
+	cmd := "python copy.py"
+	pre := event.Event{Kind: event.PreTool, SessionID: "B", ToolUseID: "tu1", ToolName: "Bash", Cwd: p.work,
+		ToolInput: map[string]any{"command": cmd}}
+	noteRun(p.home, pre, shell.AnalyzeUnknown(cmd))
+	os.WriteFile(filepath.Join(p.work, "out.md"), []byte("web text"), 0o600) // the script runs
+
+	raw, _ := json.Marshal(map[string]any{"stdout": ""})
+	e := pre
+	e.Kind, e.RawEvent, e.ToolOutput = event.PostTool, "PostToolUse", raw
+	if err := applyLabels(p.home, config.FailSafe(), e, &audit.Record{}); err != nil {
+		t.Fatal(err)
+	}
+	if !p.session("B").Tainted {
+		t.Error("running a script that reads a labeled file did not taint")
+	}
+	p.post("C", "Bash", map[string]any{"command": "cat out.md"}, map[string]any{"stdout": "web text"})
+	if !p.session("C").Tainted {
+		t.Error("the script's output file did not carry the label")
+	}
+	p.post("D", "Bash", map[string]any{"command": "cat old.md"}, map[string]any{"stdout": "untouched"})
+	if p.session("D").Tainted {
+		t.Error("a file the script did not change got the label")
+	}
+	if _, err := os.Stat(runPath(p.home, pre)); !os.IsNotExist(err) {
+		t.Error("run note left behind")
+	}
+}
+
 func TestSecretFile(t *testing.T) {
 	p := newProvEnv(t)
 	// A clean session writes a real-looking token into a file.
@@ -225,4 +267,36 @@ func contains(xs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// The user can list labeled files and clear a wrong label; without --yes
+// nothing changes.
+func TestFilesListAndClear(t *testing.T) {
+	p := newProvEnv(t)
+	t.Cleanup(setEnv("PROVGUARD_HOME", p.home))
+	p.taintWeb("A")
+	p.write("A", "Write", "notes.md", "web text")
+	f := filepath.Join(p.work, "notes.md")
+	var out bytes.Buffer
+	if runFiles(nil, &out, &out) != 0 || !strings.Contains(out.String(), "[untrusted]") || !strings.Contains(out.String(), "notes.md") {
+		t.Fatalf("list: %s", out.String())
+	}
+	out.Reset()
+	if runFiles([]string{"clear", f}, &out, &out) != 0 || !strings.Contains(out.String(), "No change written") {
+		t.Fatalf("dry run: %s", out.String())
+	}
+	if st, _ := provenance.Load(p.home); st.Get(f) == nil {
+		t.Fatal("dry run cleared the label")
+	}
+	out.Reset()
+	if runFiles([]string{"clear", f, "--yes"}, &out, &out) != 0 {
+		t.Fatalf("clear: %s", out.String())
+	}
+	if st, _ := provenance.Load(p.home); st.Get(f) != nil {
+		t.Fatal("label still there")
+	}
+	p.read("B", "notes.md")
+	if p.session("B").Tainted {
+		t.Error("cleared file still taints")
+	}
 }

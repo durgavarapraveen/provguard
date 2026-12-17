@@ -39,6 +39,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/adapter/mcpproxy"
 	"github.com/durgavarapraveen/provguard/internal/audit"
+	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/doctor"
 )
 
@@ -61,6 +62,7 @@ func runMCPProxy(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	name := fs.String("name", "", "server name, as in the host's config (required)")
 	session := fs.String("session", "", "provguard session id (default: shared by all proxies of one host process)")
+	approveNew := fs.Bool("approve-new", false, "hide every tool not yet approved, not only changed or risky ones (on in the strict profile)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -98,6 +100,8 @@ func runMCPProxy(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	p := newProxy(*name, sid, cwd, home, stdout, srvIn, stderr)
+	cfg, _ := config.Load(home)
+	p.approveNew = *approveNew || cfg.ProfileName() == config.Strict
 	done := make(chan struct{})
 	go func() {
 		p.pumpServer(srvOut)
@@ -137,6 +141,9 @@ type mcpProxy struct {
 	pending                  map[string]pendingReq
 	hook                     func(payload map[string]any, event string) (decision, message string)
 	seq                      int
+	// approveNew hides first-seen tools until approved, instead of
+	// trusting them on first use.
+	approveNew bool
 }
 
 func newProxy(name, session, cwd, home string, client, server, log io.Writer) *mcpProxy {
@@ -341,7 +348,7 @@ func (p *mcpProxy) filterTools(line []byte) ([]byte, bool) {
 		if t == nil || name == "" {
 			continue
 		}
-		if why := pins.see(name, toolHash(t), toolRisk(t)); why != "" {
+		if why := pins.see(name, toolHash(t), toolRisk(t), p.approveNew); why != "" {
 			hidden++
 			fmt.Fprintf(p.log, "provguard mcp-proxy (%s): hid tool %s: it %s. To allow it: provguard mcp-proxy approve %s %s\n", p.name, name, why, p.name, name)
 			_ = audit.Write(p.home, audit.Record{Time: time.Now(), Agent: mcpproxy.Name, Event: "tools/list", SessionID: p.session,
@@ -412,7 +419,7 @@ func (f *pinFile) save() error {
 // see records a listed tool. It returns why the tool is hidden, or "".
 // A new tool is pinned unless it looks risky; a changed definition waits
 // for approval.
-func (f *pinFile) see(name, hash, risk string) string {
+func (f *pinFile) see(name, hash, risk string, approveNew bool) string {
 	pin, known := f.Tools[name]
 	switch {
 	case known && pin.Hash == hash:
@@ -427,6 +434,9 @@ func (f *pinFile) see(name, hash, risk string) string {
 		f.Tools[name] = toolPin{Hash: pin.Hash, Pending: hash, Why: why, At: time.Now().UTC()}
 		f.changed = true
 		return why
+	case risk == "" && approveNew:
+		risk = "is new and not approved yet"
+		fallthrough
 	case risk != "":
 		if pin.Pending != hash {
 			f.Tools[name] = toolPin{Pending: hash, Why: risk, At: time.Now().UTC()}

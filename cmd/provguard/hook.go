@@ -88,7 +88,8 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 
 	switch e.Kind {
 	case event.PreTool:
-		an, sinks, text := callSinks(e, cfg)
+		an, sinks, text, scripts := callSinks(e, cfg)
+		noteRun(home, e, an)
 		for _, s := range sinks {
 			rec.Sinks = append(rec.Sinks, s.String())
 		}
@@ -108,6 +109,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 			rec.Error = err.Error()
 			return
 		}
+		snap = withCodeTaint(home, cfg, snap, e.ToolName, scripts)
 		var key fingerprint.Key
 		if len(snap.Fingerprints) > 0 {
 			key, _ = fingerprint.LoadOrCreate(home)
@@ -174,6 +176,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 		startTeamSync(home, time.Now())
 		store.GC(home)
 		allowonce.GC(home, time.Now())
+		gcRuns(home, time.Now())
 		days := cfg.AuditRetentionDays
 		if days == 0 {
 			days = audit.DefaultRetentionDays
@@ -208,29 +211,75 @@ func cmdsOf(an *shell.Analysis) []shell.Cmd {
 }
 
 // callSinks reads a tool call: the shell analysis (for shell commands), the
-// sinks the call can reach, and the text matched against secrets.
-func callSinks(e event.Event, cfg config.Config) (*shell.Analysis, []shell.Sink, string) {
-	if e.ToolName == "Bash" || e.ToolName == "PowerShell" {
+// sinks the call can reach, the text matched against secrets, and the
+// script files the command runs.
+func callSinks(e event.Event, cfg config.Config) (*shell.Analysis, []shell.Sink, string, []string) {
+	var an *shell.Analysis
+	var text string
+	switch {
+	case e.ToolName == "Bash" || e.ToolName == "PowerShell":
 		d := shell.Bash
 		if e.ToolName == "PowerShell" {
 			d = shell.PowerShell
 		}
-		text, _ := e.ToolInput["command"].(string)
-		an := shell.Analyze(text, d)
-		ss, code := policy.ScriptSinks(an, e.Cwd)
-		if len(ss) == 0 {
-			return an, an.Sinks, text
+		text, _ = e.ToolInput["command"].(string)
+		an = shell.Analyze(text, d)
+	default:
+		cmd, ok := label.CommandTool(e)
+		if !ok {
+			sinks, text := policy.ToolSinks(e, cfg)
+			return nil, sinks, text, nil
 		}
-		return an, append(append([]shell.Sink{}, an.Sinks...), ss...), text + "\n" + code
-	}
-	if cmd, ok := label.CommandTool(e); ok {
 		// A shell command whose shell is not known (an MCP terminal tool,
 		// Cursor's Shell): both readings count.
-		an := shell.AnalyzeUnknown(cmd)
-		return an, an.Sinks, cmd
+		text, an = cmd, shell.AnalyzeUnknown(cmd)
 	}
-	sinks, text := policy.ToolSinks(e, cfg)
-	return nil, sinks, text
+	ss, code, files := policy.ScriptRun(an, e.Cwd)
+	if code == "" {
+		return an, an.Sinks, text, files
+	}
+	return an, append(append([]shell.Sink{}, an.Sinks...), ss...), text + "\n" + code, files
+}
+
+// untrustedCode returns why code a call runs is untrusted: a script file
+// from a dependency, a repo whose owner is not trusted, or a file that file
+// provenance labels untrusted. Running such code is like reading it.
+func untrustedCode(home string, cfg config.Config, snap *store.Session, files []string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	env := label.Env{Config: cfg, RepoOwner: func(f string) string { return repoOwner(snap, f) }}
+	for _, f := range files {
+		if why := label.FileTaint(f, env); why != "" {
+			return why + ":" + filepath.Base(f)
+		}
+	}
+	if prov, err := provenance.Load(home); err == nil {
+		if hits, _ := prov.Find(files); len(hits) > 0 {
+			for _, h := range hits {
+				if h.Entry.Untrusted {
+					return "derived:" + h.Entry.Path
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// withCodeTaint returns snap, labeled untrusted for this one call when the
+// call runs untrusted code. The stored session does not change.
+func withCodeTaint(home string, cfg config.Config, snap *store.Session, tool string, files []string) *store.Session {
+	if snap.Tainted {
+		return snap
+	}
+	why := untrustedCode(home, cfg, snap, files)
+	if why == "" {
+		return snap
+	}
+	c := *snap
+	c.TaintSources = append([]store.Source(nil), snap.TaintSources...)
+	c.MarkTainted(store.Source{At: time.Now(), Tool: tool, Reason: "untrusted_code:" + why})
+	return &c
 }
 
 // configChanged re-checks hook integrity when settings change mid-session
@@ -616,6 +665,15 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 		res = label.Prompt(e)
 	} else {
 		res = label.Post(e, env)
+		if e.Kind == event.PostTool && !res.Untrusted {
+			// The call ran untrusted code: its output is in the context.
+			if _, _, code, scripts := callSinks(e, cfg); len(scripts) > 0 {
+				if why := untrustedCode(home, cfg, snap, scripts); why != "" {
+					res.Untrusted, res.UntrustedReason = true, "untrusted_code:"+why
+					res.Values = append(res.Values, label.Values(code)...)
+				}
+			}
+		}
 	}
 	rec.Labels = res.Labels()
 	rec.SessionTainted, rec.SessionSensitive = snap.Tainted, snap.Sensitive
@@ -623,6 +681,9 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 	// File provenance: labels that came with files this call read, and
 	// labels this call's writes give to files (after the session update).
 	flow := filesOf(e)
+	if t, ok := takeRun(home, e); ok && flow.prog != "" {
+		flow.since = t
+	}
 	var prov *provenance.Store
 	var hits []provenance.Hit
 	var text string

@@ -13,9 +13,11 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/adapter/claudecode"
 	"github.com/durgavarapraveen/provguard/internal/audit"
+	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/doctor"
 	"github.com/durgavarapraveen/provguard/internal/install"
 	"github.com/durgavarapraveen/provguard/internal/store"
+	"github.com/durgavarapraveen/provguard/internal/team"
 )
 
 func runExplain(args []string, w io.Writer) int {
@@ -235,6 +237,7 @@ func runDoctor(args []string, w io.Writer) int {
 	f := doctor.Run(doctor.Options{Home: home, UserSettings: settings, Repo: repo,
 		Events: claudecode.Events, Version: version})
 	f = append(f, stalePathFinding(filepath.Join(home, "bin"))...)
+	f = append(f, teamFindings(home, time.Now())...)
 	if *asJSON {
 		b, _ := json.MarshalIndent(f, "", "  ")
 		fmt.Fprintln(w, string(b))
@@ -251,6 +254,28 @@ func runDoctor(args []string, w io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// teamFindings warns when team policy is stale. An expired bundle stays in
+// force (a blocked network must not drop policy), so the user and the admin
+// need to see that sync stopped working.
+func teamFindings(home string, now time.Time) []doctor.Finding {
+	if _, ok, _ := team.LoadEnrollment(home); !ok {
+		return nil
+	}
+	var out []doctor.Finding
+	cfg, _ := config.Load(home)
+	if _, p, err := team.Apply(home, cfg); err != nil {
+		out = append(out, doctor.Finding{Severity: doctor.High, Area: "team", Message: "team bundle cannot be applied: " + err.Error()})
+	} else if p != nil && !now.Before(p.Expires) {
+		out = append(out, doctor.Finding{Severity: doctor.Medium, Area: "team", Message: fmt.Sprintf(
+			"team bundle version %d expired %s; it stays in force until sync gets a newer one (run provguard team sync)",
+			p.Version, p.Expires.UTC().Format(time.RFC3339))})
+	}
+	if st := team.LoadState(home); st.LastError != "" {
+		out = append(out, doctor.Finding{Severity: doctor.Medium, Area: "team", Message: "last team sync failed: " + st.LastError})
+	}
+	return out
 }
 
 func yesNo(b bool) string {
