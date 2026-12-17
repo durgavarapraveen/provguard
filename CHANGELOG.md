@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.6.0 — untrusted repo code, file provenance, team dashboard and policy simulator
+
 ### Added
 - Team dashboard: reloads every 30 s, time window (24 h, 7 d, 30 d, all), decisions-per-day and per-rule charts (server-drawn SVG, no script), and a JSON view (`GET /v1/view`).
 - Policy simulator: `/simulate` on the dashboard and `provguard server simulate policy.json` replay uploaded traces under the published policy and a candidate, and list every call that becomes looser or stricter. Machines opt in with `provguard team upload-traces on` (redacted traces; user-only).
@@ -60,6 +62,7 @@
 - `init --yes` sets `trusted_repo_owners` to your detected GitHub user when none is set, so cloned third-party repos count as untrusted (before, only the guided setup did this).
 - Flaky session-lock timeout under heavy in-process contention (MCP proxy, tests): waiters in one process now queue fairly.
 - `provguard bench --check --dir D` no longer fails when `D` has no `benign.json`: with no normal-work calls there is no false-positive rate to check.
+- `bench --live`: a run that timed out could hang the bench for ever (the agent's child processes kept its output open); the whole process tree is now killed. Raw base64 in a query string is now detected as a leak.
 - A shell call that reads secrets itself (`cat .env | curl …`) in an untrusted session was allowed: the secret label was set only after the call. It now counts for the lethal-trifecta rule.
 - Reading a file of a third-party repo with `cat`, `head`, `tail` or `Get-Content` did not mark the session untrusted; only the Read tool did.
 - `node -e` code that loads `http`, `https`, `net`, `tls`, `dgram` or `dns` with `require` or `import` was not seen as network access.
