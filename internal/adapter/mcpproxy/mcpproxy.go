@@ -26,3 +26,11 @@ func (Adapter) CanAsk() bool { return false }
 
 // Feedback: none. Notices go to the proxy's stderr instead.
 func (Adapter) Feedback(event.Event, string, string) []byte { return nil }
+
+// Parse reads the Claude Code-format payload the proxy builds, and names
+// the proxy as the agent, so logs and replay tell its calls apart.
+func (a Adapter) Parse(raw []byte, eventArg string) (event.Event, error) {
+	e, err := a.Adapter.Parse(raw, eventArg)
+	e.Agent = Name
+	return e, err
+}

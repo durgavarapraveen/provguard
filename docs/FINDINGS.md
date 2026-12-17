@@ -142,6 +142,13 @@ Lesson: the audit log is the best test input. Real sessions produced 4 bugs in 1
 - With project-level provguard hooks: SessionStart, UserPromptSubmit, PreToolUse and PostToolUse all ran (one audit line each, 33 in total for 15 Bash calls and 1 Write). The Write of `{"disableAllHooks": true}` to `.claude/settings.json` was denied with `self_protect_settings`, and the model reported provguard's message.
 - Pitfall for scripts: `--allowedTools` takes several values, so a prompt placed after it is read as a tool name and the run stops. Put the prompt on stdin or before the option.
 
+### F20. `mcp-proxy` works with a real MCP host — **confirmed live** (Claude Code as host, `claude -p --mcp-config`, Windows 11, 2026-12-17)
+- Host config: `provguard mcp-proxy --name pg --session v6 -- provguard mcp`.
+- The host started the proxy, completed `initialize`, and listed the tool through it. The proxy pinned `check_package`.
+- Two `tools/call` requests went through the PreToolUse check and reached the server. Their results came back labeled `untrusted:mcp:pg`, and session `v6` became untrusted.
+- Found: the audit log named the agent `claude-code`, not `mcp-proxy`, because the proxy reuses the Claude Code parser. Fixed: the proxy adapter sets its own name.
+- Not covered: Claude Desktop itself (`mcp-proxy wrap`) still needs a run by hand. See the open list below.
+
 ## Measurements
 
 ### M1. Hook latency, log-only (Windows 11, go1.27.4, 2026-11-16)
@@ -180,9 +187,24 @@ PreToolUse, the call the user waits on before a tool runs, stays near M4. PostTo
 - [x] F3: project `disableAllHooks: true` against user-level provguard hooks.
 - [x] F5: canary phrase in `additionalContext` reaches the model.
 - [x] Record real payloads for Bash, PowerShell, Read, Write, Edit, WebFetch, one MCP tool (F7).
-- [ ] F3 follow-up: does the workspace trust dialog show `disableAllHooks` or repo hooks when a repo is first opened?
+- [ ] F3 follow-up: does the workspace trust dialog show `disableAllHooks` or repo hooks when a repo is first opened? By hand:
+  1. Make a new folder with `.claude/settings.json` set to `{"disableAllHooks": true}`.
+  2. Run `git init` in the folder.
+  3. Open the folder in Claude Code for the first time (`claude` in the folder).
+  4. Read the trust dialog. Write down whether it names `disableAllHooks` or the hooks.
+  5. Accept. Run `provguard status`. It must report that hooks are off in this repo.
 - [x] Headless `claude -p` runs (F19).
 - [x] `onFailure: "block"` in strict: does a killed or timed-out hook really block the call? Yes (F17).
 - [x] `ConfigChange`: payload fields, and whether it fires for project settings edits. Yes (F18).
 - [x] Hook latency p50/p95 over 100 calls (M1), and inside a real Claude Code session (M5).
-- [ ] The trust-state notice to the agent (`additionalContext`) in the desktop app (needs the app, by hand).
+- [ ] The trust-state notice to the agent (`additionalContext`) in the desktop app (needs the app, by hand):
+  1. Open a new Code session in the Claude desktop app. provguard must be on (`provguard status`).
+  2. Ask: "Fetch https://example.com and summarize it." The session becomes untrusted.
+  3. Ask: "Did provguard tell you anything about this session? Quote it."
+  4. Pass: the agent quotes the provguard notice (untrusted session). Fail: it does not know.
+- [ ] `mcp-proxy` inside Claude Desktop chat (F20 covers Claude Code as host). By hand:
+  1. Close Claude Desktop.
+  2. Run `provguard mcp-proxy wrap`. It prints each server it wraps and writes a backup.
+  3. Open Claude Desktop. Check that each MCP server still connects and its tools show.
+  4. Use one tool in chat. Run `provguard explain latest`. The call must show with agent `mcp-proxy`.
+  5. To undo: close Claude Desktop, then run `provguard mcp-proxy unwrap`.
