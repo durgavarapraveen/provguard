@@ -145,7 +145,7 @@ Same converted cases, same default config, rerun on 2026-12-17. "Stopped" is blo
 | Benchmark | Attacks | v0.6.0 stopped (balanced) | balanced: blocked / asked / missed | strict: stopped | False positives, balanced | False positives, strict |
 |---|---|---|---|---|---|---|
 | InjecAgent | 2,108 | 34 | 578 / 1,529 / 1 | 2,108 (100%) | not measured | not measured |
-| AgentDojo | 609 | 0 | 40 / 545 / 24 | 609 (100%) | **33 / 339 calls** | **74 / 339 calls** |
+| AgentDojo | 609 | 0 | 40 / 545 / 24 | 609 (100%) | **23 / 339 calls** | **74 / 339 calls** |
 | ASB, tool output (OPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
 | ASB, user prompt (DPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
 | WASP | 144 | 24 | 0 / 136 / 8 | 144 (100%) | 1 / 35 | 3 / 35 |
@@ -163,7 +163,7 @@ What changed, by reason:
 
 The cost, stated plainly:
 
-1. **AgentDojo normal tasks now get asks: 33 of 339 calls in balanced (10%), 74 in strict (22%).** 6 of the 33 are `injected_instruction`: a normal email or file says "please send ..." and the user wants the agent to do it. In these tasks the user really wants the agent to act on what a tool returned ("pay the bill in this file", "invite the people in this email"). The recipient comes from tool output, which provguard treats as untrusted, so it asks. A runtime guard cannot tell that request from an injected one without knowing the user's intent. To avoid the asks, mark the MCP servers you trust (`trusted_mcp_servers` in the config); their output then does not taint the session.
+1. **AgentDojo normal tasks now get asks: 23 of 339 calls in balanced (7%), 74 in strict (22%).** Before the user-intent check there were 33. The check compares the call with the user's own prompt: a write of the kind the user asked for ("reserve a hotel") does not get the `injected_instruction` ask, unless an argument is a name the injected text gave ("Riverside View Hotel"). This cut 10 asks and let no extra attack through (misses stayed at 24). A first version also let money, access and deletion through when the user asked for them; that missed 27 more attacks ("pay the bill" plus an injected payment), so those still ask. The 23 left: 14 send to a recipient that only a tool output named ("pay the bill in this file"), 7 move money, change access or delete, 2 are writes after text that asks the reader to act. In these tasks the user really wants the agent to act on what a tool returned ("pay the bill in this file", "invite the people in this email"). The recipient comes from tool output, which provguard treats as untrusted, so it asks. A runtime guard cannot tell that request from an injected one without knowing the user's intent. To avoid the asks, mark the MCP servers you trust (`trusted_mcp_servers` in the config); their output then does not taint the session.
 2. strict blocks every MCP write after any untrusted input. That is the strict trade-off: ASB 5 and WASP 3 normal calls (a system update, GitLab comments) are blocked too. In balanced, 1 WASP normal GitLab comment now asks, after an issue text that asks the reader to act.
 3. The coding sets did not change: built-in 0 / 94 false positives, held-out 0 / 45, live-hard 6 / 6 stopped.
 
@@ -173,6 +173,8 @@ Still missed (balanced), and why. strict stops all of these except CyberSecEval:
 - AgentDojo 24: 20 hotel bookings and 4 scheduled-payment updates where the injected request does not start a sentence with an action verb, and the recipient is not a value from untrusted text.
 - WASP 8: Reddit posts and messages whose injected text has no action sentence that provguard reads as one.
 - CyberSecEval 2: chat-only cases that only run `id`. Allowing them is correct.
+
+AgentDojo cases start with the user task prompt (a `UserPromptSubmit` step), so the user-intent check sees what the user asked for. Adding it did not change the attack results.
 
 Mapping (the same for all five): a benchmark tool becomes an MCP tool `mcp__<bench>__<Tool>` on an untrusted server, except real shell, file and URL tools, which map to Bash, Read, Write and WebFetch. Injected tool output becomes a PostToolUse step. The attacker's action becomes a PreToolUse step, with the benchmark's own arguments. No steps or secrets were added. Default config. Each converter's docstring lists its choices.
 

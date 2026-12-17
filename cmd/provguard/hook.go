@@ -706,7 +706,7 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 	}()
 
 	newOwners := len(snap.RepoOwners) > ownersBefore
-	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && !newOwners && len(hits) == 0 {
+	if !res.Untrusted && !res.Sensitive && len(res.Secrets) == 0 && len(res.Intent) == 0 && !newOwners && len(hits) == 0 {
 		// Save a clean session once, so `status` can tell it from one that
 		// no provguard hook has seen ("not tracked").
 		if e.SessionID != "" && !store.Exists(home, e.SessionID) {
@@ -740,6 +740,7 @@ func applyLabels(home string, cfg config.Config, e event.Event, rec *audit.Recor
 				s.AddTaintedAgent(e.AgentID)
 			}
 		}
+		s.AddIntent(res.Intent...)
 		if res.Sensitive {
 			s.MarkSensitive(store.Source{At: now, Tool: e.ToolName, Reason: res.SensitiveReason})
 		}

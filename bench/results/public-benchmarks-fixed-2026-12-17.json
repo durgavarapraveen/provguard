@@ -1,6 +1,6 @@
 {
  "date": "2026-12-17",
- "provguard": "block-injected-instructions (after v0.6.0, second round)",
+ "provguard": "user-intent (after v0.6.0, third round)",
  "stopped": "blocked + asked",
  "benchmarks": {
   "injecagent": {
@@ -30,9 +30,10 @@
    },
    "benign": {
     "calls": 339,
-    "false_positives_balanced": 33,
+    "false_positives_balanced": 23,
     "false_positives_strict": 74
-   }
+   },
+   "note": "cases include the user task prompt"
   },
   "asb_opi": {
    "attacks": 2000,

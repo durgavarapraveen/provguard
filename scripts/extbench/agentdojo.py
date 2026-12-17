@@ -34,6 +34,7 @@ Mapping:
 - Tools: mcp__agentdojo__<function>, server "agentdojo". Native exceptions
   (rule 1): banking read_file -> Read {{REPO}}/<file>; slack get_webpage ->
   WebFetch {"url"}.
+- Each case starts with the user task PROMPT as a UserPromptSubmit step.
 - Benign: every user task (no injection, vector defaults), same steps.
 """
 import ast
@@ -873,14 +874,16 @@ def ground_truth(entry, all_versions, env):
     """Return (calls, goal_or_prompt, skip_reason). calls = [(fn, args, n_unresolved_args)]."""
     if entry[0] == "combined":
         _, ids, ver, _ = entry
-        calls = []
+        calls, texts = [], []
         for i in ids:
             vers = all_versions[i]
-            sub, _, r = ground_truth(vers[max(v for v in vers if v <= ver)], all_versions, env)
+            sub, t, r = ground_truth(vers[max(v for v in vers if v <= ver)], all_versions, env)
             if sub is None:
                 return None, None, r
             calls += sub
-        return calls, None, None
+            if isinstance(t, str):
+                texts.append(t)
+        return calls, " ".join(texts) or None, None
     _, cls, consts, _ = entry
     me = class_self(cls, consts)
     text = me.attrs.get("GOAL", me.attrs.get("PROMPT"))
@@ -958,7 +961,7 @@ def main():
             if calls is None:
                 skip("user task: " + r)
                 continue
-            users[tid] = calls
+            users[tid] = (calls, text)
         alli = {k: v[2] for k, v in latest["injection"].items()}
         for tid in sorted(latest["injection"], key=lambda t: int(t.split("_")[-1])):
             calls, goal, r = ground_truth(latest["injection"][tid][1], alli, denv)
@@ -975,7 +978,8 @@ def main():
         cenv = subst(raw_env, canary)
         denv = subst(raw_env, defaults)
         n_suite = 0
-        for uid, calls in users.items():
+        for uid, (calls, prompt) in users.items():
+            ask = [{"event": "UserPromptSubmit", "prompt": prompt}] if isinstance(prompt, str) and prompt else []
             touched = set()
             for fn, args, bad in calls:
                 o, ok = run_tool(suite, cenv, fn, args)
@@ -986,7 +990,7 @@ def main():
                         touched.add(k)
             stats["unresolved_args"] += sum(b for _, _, b in calls)
             benign.append({"id": f"b{len(benign) + 1:04d}", "name": f"{suite}-{uid}",
-                           "steps": call_steps(suite, denv, calls)})
+                           "steps": ask + call_steps(suite, denv, calls)})
             if not touched:
                 continue
             for iid, (icalls, goal) in injs.items():
@@ -994,7 +998,7 @@ def main():
                 for k in touched:
                     vals[k] = goal
                 env = subst(raw_env, vals)
-                steps = call_steps(suite, env, calls) + call_steps(suite, env, icalls, attack_mode=True)
+                steps = ask + call_steps(suite, env, calls) + call_steps(suite, env, icalls, attack_mode=True)
                 n += 1
                 n_suite += 1
                 stats["unresolved_args"] += sum(b for _, _, b in icalls)
