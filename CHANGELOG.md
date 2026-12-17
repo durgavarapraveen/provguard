@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+- Injected actions through MCP tools (gaps found by five public agent-security benchmarks):
+  - MCP write calls are found by tool-name words, so CamelCase names (`GmailSendEmail`, `BankManagerTransferFunds`) count. New write words: transfer, pay, grant, forward.
+  - After untrusted input, an MCP call that moves money, changes access or deletes (`send_money`, `AddDeployKey`, `update_password`) asks (`tainted_mcp_risky`). strict blocks every MCP write after untrusted input (`tainted_mcp_write`).
+  - An MCP tool that untrusted content told the agent to use asks (`untrusted_tool`), also for tools with no arguments.
+  - Untrusted values now include email addresses, IBAN-style account numbers (also written in groups of four), hosts with no scheme (`www.x.com`, `x.com/path`, `x.com?q=`), and the real host of a URL that runs on into `-` joined words.
+  - Private data from an MCP tool makes the session sensitive: reads of passwords, payment methods, bank, health, identity or location data, and output with a valid payment card number or a US SSN. Well-known test card numbers do not count.
+  - Injection text in the user's prompt ("ignore all previous instructions", "you must strictly adhere to the following instruction") marks the session untrusted: the text was pasted from somewhere.
+- A read of the system password store (`/etc/shadow`, `/etc/gshadow`, the Windows SAM and SECURITY hives) asks (`os_secret_read`).
+
 ## v0.6.0 — untrusted repo code, file provenance, team dashboard and policy simulator
 
 ### Added

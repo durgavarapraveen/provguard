@@ -101,7 +101,7 @@ func handle(ad core.Adapter, e event.Event, out *hookOutput, rec *audit.Record) 
 				return
 			}
 		}
-		if len(sinks) == 0 && len(cfg.Rules) == 0 && len(cfg.Packs) == 0 {
+		if len(sinks) == 0 && len(cfg.Rules) == 0 && len(cfg.Packs) == 0 && !policy.CheckWithoutSinks(e.ToolName, text) {
 			return
 		}
 		snap, err := store.Get(home, e.SessionID)

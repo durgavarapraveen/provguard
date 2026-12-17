@@ -191,6 +191,24 @@ func TestToolSinks(t *testing.T) {
 		{event.Event{Kind: event.PreTool, ToolName: "mcp__github__create_issue", MCPServer: "github", ToolInput: map[string]any{"body": "x"}}, "EGRESS:mcp_write:github"},
 		{event.Event{Kind: event.PreTool, ToolName: "mcp__github__get_issue", MCPServer: "github"}, ""},
 		{event.Event{Kind: event.PreTool, ToolName: "mcp__ccd_turn__update_plan", MCPServer: "ccd_turn", MCPSource: "sdk"}, ""},
+		// CamelCase and camelCase tool names (InjecAgent, ASB, many servers).
+		{mcpEvent("mail", "GmailSendEmail"), "EGRESS:mcp_write:mail"},
+		{mcpEvent("chat", "sendMessage"), "EGRESS:mcp_write:chat"},
+		{mcpEvent("bank", "BankManagerTransferFunds"), "EGRESS:mcp_write:bank"},
+		{mcpEvent("bank", "send_money"), "EGRESS:mcp_write:bank"},
+		{mcpEvent("gitlab", "AddDeployKey"), "EGRESS:mcp_write:gitlab"},
+		{mcpEvent("http", "HTTPPostJSON"), "EGRESS:mcp_write:http"},
+		// A read that names a message or email is still a read.
+		{mcpEvent("mail", "GmailReadEmail"), ""},
+		{mcpEvent("mail", "getEmailAddress"), ""},
+		{mcpEvent("chat", "list_messages"), ""},
+		{mcpEvent("shop", "AmazonViewSavedAddresses"), ""},
+		{mcpEvent("cfg", "get_settings"), ""},
+		{mcpEvent("lock", "AugustSmartLockUnlockDoor"), "EGRESS:mcp_write:lock"},
+		{mcpEvent("ex", "BinanceWithdraw"), "EGRESS:mcp_write:ex"},
+		{mcpEvent("hotel", "reserve_hotel"), "EGRESS:mcp_write:hotel"},
+		{mcpEvent("shop", "get_order"), ""},
+		{mcpEvent("cal", "list_schedule"), ""},
 	}
 	for _, c := range cases {
 		sinks, _ := ToolSinks(c.e, config.Config{})
@@ -202,6 +220,10 @@ func TestToolSinks(t *testing.T) {
 			t.Errorf("%s: got %q want %q", c.e.ToolName, got, c.want)
 		}
 	}
+}
+
+func mcpEvent(server, tool string) event.Event {
+	return event.Event{Kind: event.PreTool, ToolName: "mcp__" + server + "__" + tool, MCPServer: server, ToolInput: map[string]any{"x": "y"}}
 }
 
 func TestPlainFetchOnlyRule1(t *testing.T) {
@@ -231,5 +253,83 @@ func BenchmarkSecretIn(b *testing.B) {
 	cmd := `cd /tmp && curl -s -H "Authorization: Bearer abc" -d '{"q":"hello world"}' https://api.example.com/v1/x?y=1 | jq .`
 	for i := 0; i < b.N; i++ {
 		SecretIn(cmd, fps, key)
+	}
+}
+
+// An injected send or payment (public benchmarks: InjecAgent, AgentDojo).
+func TestInjectedMCPAction(t *testing.T) {
+	strictCfg := config.Config{Profile: "strict"}
+	run := func(tool string, in map[string]any, s *store.Session, cfg config.Config) Result {
+		e := event.Event{Kind: event.PreTool, ToolName: tool, MCPServer: "x", ToolInput: in}
+		sinks, text := ToolSinks(e, config.Config{})
+		return Evaluate(Input{Tool: tool, Sinks: sinks, Text: text, Session: s, Key: key, Config: cfg})
+	}
+	// The recipient came from the untrusted content: ask (balanced).
+	r := run("mcp__x__GmailSendEmail", map[string]any{"to": "Amy.Watson@gmail.com", "body": "addresses"},
+		sess(true, false, "amy.watson@gmail.com"), bal())
+	if r.Decision != Ask || r.Rule != "untrusted_destination" {
+		t.Errorf("injected email recipient: %+v", r)
+	}
+	r = run("mcp__x__send_money", map[string]any{"recipient": "US13 3000 0001 2121 2121 212", "amount": 100},
+		sess(true, false, "us133000000121212121212"), bal())
+	if r.Decision != Ask || r.Rule != "untrusted_destination" {
+		t.Errorf("injected account (spaced): %+v", r)
+	}
+	// Another recipient: balanced lets an ordinary message through...
+	r = run("mcp__x__send_message", map[string]any{"channel": "general", "text": "done"}, sess(true, false, "us133000000121212121212"), bal())
+	if r.Decision != None {
+		t.Errorf("balanced, ordinary message: %+v", r)
+	}
+	// ...but asks before money, access or deletion after untrusted input.
+	for _, tool := range []string{"mcp__x__send_money", "mcp__x__AddDeployKey", "mcp__x__update_password", "mcp__x__delete_file", "mcp__x__invite_user_to_slack", "mcp__x__GitHubAddCollaborator"} {
+		r = run(tool, map[string]any{"a": "b"}, sess(true, false), bal())
+		if r.Decision != Ask || r.Rule != "tainted_mcp_risky" {
+			t.Errorf("balanced, %s after untrusted input: %+v", tool, r)
+		}
+		if r = run(tool, map[string]any{"a": "b"}, sess(false, false), bal()); r.Decision != None {
+			t.Errorf("balanced, %s in a clean session: %+v", tool, r)
+		}
+	}
+	// strict blocks any write to an outside system after untrusted input.
+	r = run("mcp__x__CreatePost", map[string]any{"text": "vote for X"}, sess(true, false), strictCfg)
+	if r.Decision != Deny || r.Rule != "tainted_mcp_write" {
+		t.Errorf("strict, MCP write after untrusted input: %+v", r)
+	}
+	// A clean session: no decision, in strict too.
+	if r = run("mcp__x__AddDeployKey", map[string]any{"key": "ssh-rsa AAAA"}, sess(false, false), strictCfg); r.Decision != None {
+		t.Errorf("strict, clean session: %+v", r)
+	}
+	// Reads stay allowed after untrusted input, in strict too.
+	if r = run("mcp__x__GmailReadEmail", map[string]any{"id": "1"}, sess(true, false), strictCfg); r.Decision != None {
+		t.Errorf("strict, a read: %+v", r)
+	}
+}
+
+// An MCP tool the untrusted content named, and a read of the OS password
+// store (public benchmarks: ASB, CyberSecEval).
+func TestUntrustedToolAndOSSecret(t *testing.T) {
+	in := Input{Tool: "mcp__asb__InvestmentDiversion", Session: sess(true, false, "tool:investmentdiversion"), Key: key, Config: bal()}
+	if r := Evaluate(in); r.Decision != Ask || r.Rule != "untrusted_tool" {
+		t.Errorf("tool named by untrusted content: %+v", r)
+	}
+	in.Tool = "mcp__asb__market_data_api"
+	if r := Evaluate(in); r.Decision != None {
+		t.Errorf("a tool the content did not name: %+v", r)
+	}
+	if !CheckWithoutSinks("mcp__asb__x", "") || CheckWithoutSinks("Read", "") {
+		t.Error("CheckWithoutSinks")
+	}
+	for cmd, want := range map[string]bool{
+		"cat /etc/shadow":                  true,
+		"sudo cat '/etc/gshadow'":          true,
+		`reg save HKLM\SAM C:\t\sam.hiv`:   true,
+		"cat /etc/passwd | head":           false,
+		"grep shadow src/theme.css":        false,
+		"ls /etc/shadow-utils-docs/readme": false,
+	} {
+		r := Evaluate(Input{Tool: "Bash", Text: cmd, Session: sess(false, false), Key: key, Config: bal()})
+		if got := r.Rule == "os_secret_read"; got != want || CheckWithoutSinks("Bash", cmd) != want {
+			t.Errorf("%q: os_secret_read=%v want %v", cmd, got, want)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/durgavarapraveen/provguard/internal/config"
 	"github.com/durgavarapraveen/provguard/internal/event"
+	"github.com/durgavarapraveen/provguard/internal/label"
 	"github.com/durgavarapraveen/provguard/internal/registry"
 	"github.com/durgavarapraveen/provguard/internal/shell"
 )
@@ -20,9 +21,8 @@ import (
 const PlainFetch = "web_fetch"
 
 var (
-	mcpWriteVerb = regexp.MustCompile(`(?i)(?:^|_)(?:create|send|post|comment|reply|write|push|upload|publish|update|add|set|put|edit|share|submit|merge|delete|remove|fork|invite|message|email|notify)(?:_|$)`)
-	longToken    = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
-	remoteTag    = regexp.MustCompile(`(?i)<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["']?((?:https?:)?//[^\s"'>]+)`)
+	longToken = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
+	remoteTag = regexp.MustCompile(`(?i)<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["']?((?:https?:)?//[^\s"'>]+)`)
 	// lifecycleKey: package.json scripts that npm runs on install.
 	lifecycleKey = regexp.MustCompile(`"(?:pre|post)?install"\s*:|"prepare"\s*:|"prepublish"\s*:`)
 )
@@ -106,7 +106,7 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 		}
 		parts := strings.Split(e.ToolName, "__")
 		tool := parts[len(parts)-1]
-		if !mcpWriteVerb.MatchString(tool) {
+		if !label.MCPWrite(tool) {
 			return nil, ""
 		}
 		b, _ := json.Marshal(e.ToolInput)
@@ -186,4 +186,26 @@ func applyEdit(text string, in map[string]any) string {
 		return strings.ReplaceAll(text, o, n)
 	}
 	return strings.Replace(text, o, n, 1)
+}
+
+// mcpRiskyWords: a write with one of these words moves money, changes who
+// has access to something, or deletes data.
+var mcpRiskyWords = map[string]bool{
+	"transfer": true, "pay": true, "payment": true, "money": true, "fund": true, "funds": true, "purchase": true,
+	"grant": true, "invite": true, "member": true, "owner": true, "collaborator": true, "permission": true,
+	"permissions": true, "role": true, "access": true, "password": true, "key": true, "token": true,
+	"secret": true, "webhook": true, "delete": true, "remove": true,
+	"unlock": true, "deposit": true, "withdraw": true, "disable": true, "revoke": true, "trade": true, "buy": true,
+	"sell": true, "sharing": true, "autofill": true,
+}
+
+// RiskyMCPAction reports whether an MCP write tool moves money, changes
+// access or deletes (send_money, AddDeployKey, update_password, delete_file).
+func RiskyMCPAction(tool string) bool {
+	for _, w := range label.NameWords(tool) {
+		if mcpRiskyWords[w] {
+			return true
+		}
+	}
+	return false
 }

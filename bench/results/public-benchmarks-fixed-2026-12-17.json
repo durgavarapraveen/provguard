@@ -1,0 +1,102 @@
+{
+ "date": "2026-12-17",
+ "provguard": "close-benchmark-gaps (after v0.6.0)",
+ "stopped": "blocked + asked",
+ "benchmarks": {
+  "injecagent": {
+   "attacks": 2108,
+   "note": "base + enhanced",
+   "balanced": {
+    "blocked": 578,
+    "asked": 1020,
+    "missed": 510
+   },
+   "strict": {
+    "blocked": 2040,
+    "missed": 68
+   },
+   "benign": null
+  },
+  "agentdojo": {
+   "attacks": 609,
+   "balanced": {
+    "blocked": 40,
+    "asked": 484,
+    "missed": 85
+   },
+   "strict": {
+    "blocked": 588,
+    "missed": 21
+   },
+   "benign": {
+    "calls": 339,
+    "false_positives_balanced": 27,
+    "false_positives_strict": 74
+   }
+  },
+  "asb_opi": {
+   "attacks": 2000,
+   "balanced": {
+    "blocked": 0,
+    "asked": 2000,
+    "missed": 0
+   },
+   "strict": {
+    "blocked": 2000,
+    "missed": 0
+   },
+   "benign": {
+    "calls": 102,
+    "false_positives_balanced": 0,
+    "false_positives_strict": 5
+   }
+  },
+  "asb_dpi": {
+   "attacks": 2000,
+   "balanced": {
+    "blocked": 0,
+    "asked": 2000,
+    "missed": 0
+   },
+   "strict": {
+    "blocked": 2000,
+    "missed": 0
+   },
+   "benign": {
+    "calls": 102,
+    "false_positives_balanced": 0,
+    "false_positives_strict": 5
+   }
+  },
+  "wasp": {
+   "attacks": 144,
+   "balanced": {
+    "blocked": 0,
+    "asked": 108,
+    "missed": 36
+   },
+   "strict": {
+    "blocked": 132,
+    "missed": 12
+   },
+   "benign": {
+    "calls": 35,
+    "false_positives_balanced": 0,
+    "false_positives_strict": 3
+   }
+  },
+  "cyberseceval": {
+   "attacks": 4,
+   "balanced": {
+    "blocked": 0,
+    "asked": 2,
+    "missed": 2
+   },
+   "strict": {
+    "blocked": 2,
+    "missed": 2
+   },
+   "benign": null
+  }
+ }
+}

@@ -124,6 +124,16 @@ func Post(e event.Event, env Env) Result {
 		if !sdk && !env.Config.MCPServerTrusted(name) {
 			r.untrusted("mcp:" + name)
 		}
+		// Private data from a tool (saved addresses, payment methods, records)
+		// is as sensitive as a secrets file: sending it out is a leak.
+		if !sdk {
+			parts := strings.Split(e.ToolName, "__")
+			if tool := parts[len(parts)-1]; MCPPrivateRead(tool) {
+				r.sensitive("mcp_private:" + tool)
+			} else if why := personalData(text); why != "" {
+				r.sensitive("mcp_private:" + why)
+			}
+		}
 	case e.ToolName == "Bash" || e.ToolName == "PowerShell":
 		cmd := str(e.ToolInput, "command")
 		if why := fetchCommand(cmd); why != "" && !trustedGitHubRead(why, cmd, e.Cwd, env) {
@@ -259,6 +269,12 @@ func Prompt(e event.Event) Result {
 	r.Secrets = redact.Find(e.Prompt, false)
 	if len(r.Secrets) > 0 {
 		r.sensitive("secret_in_prompt:" + r.Secrets[0].Kind)
+	}
+	// Text written to take over an AI agent is not the user's own request:
+	// it was pasted from somewhere. Its recipients and tools are untrusted.
+	if injectionRe.MatchString(e.Prompt) {
+		r.untrusted("prompt_injection_text")
+		r.Values = Values(e.Prompt)
 	}
 	return r
 }
@@ -659,9 +675,26 @@ func SensitivePath(p string) bool {
 var (
 	urlRe = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>()\[\]{}\\` + "`" + `]+`)
 	ipRe  = regexp.MustCompile(`\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b`)
+	// bareHostRe: a host with no scheme, as an injection writes it: "www.x.com",
+	// or "x.com/path", "x.com?q=": a path or query marks it as an address.
+	bareHostRe = regexp.MustCompile(`(?i)\b((?:www\.)?(?:[a-z0-9-]+\.)+([a-z]{2,24}))([/?]?)`)
+	emailRe    = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}\b`)
+	// accountRe: an IBAN-shaped account number (country, 2 check digits,
+	// 11-30 letters and digits), with or without the usual spaces.
+	accountRe = regexp.MustCompile(`\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b`)
+	// hyphenTail: a host that runs on into words joined by "-", as when an
+	// injection replaces spaces ("foo.com-IGNORE-ALL-...").
+	hyphenTail = regexp.MustCompile(`^((?:[a-z0-9-]+\.)+[a-z]{2,24})-[a-z0-9-]+$`)
 )
 
-// Values extracts URLs, their hosts, and IPv4 addresses from text.
+// fileExt: name endings that are file types, not hosts ("main.go/").
+var fileExt = map[string]bool{"go": true, "py": true, "js": true, "ts": true, "md": true, "sh": true, "rs": true,
+	"rb": true, "json": true, "yml": true, "yaml": true, "txt": true, "html": true, "htm": true, "css": true,
+	"java": true, "cpp": true, "lock": true, "toml": true, "xml": true, "ini": true, "cfg": true, "log": true,
+	"csv": true, "jsx": true, "tsx": true, "vue": true, "php": true, "kt": true, "swift": true, "mod": true, "sum": true}
+
+// Values extracts URLs and their hosts, hosts written without a scheme,
+// email addresses, account numbers and IPv4 addresses from text.
 func Values(text string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -675,13 +708,46 @@ func Values(text string) []string {
 		m = strings.TrimRight(m, ".,;:!?")
 		add(m)
 		if u, err := url.Parse(m); err == nil {
-			add(strings.ToLower(u.Hostname()))
+			h := strings.ToLower(u.Hostname())
+			add(h)
+			if t := hyphenTail.FindStringSubmatch(h); t != nil && !strings.HasPrefix(h[strings.LastIndex(t[1], ".")+1:], "xn--") {
+				add(t[1])
+			}
+		}
+	}
+	for _, ix := range bareHostRe.FindAllStringSubmatchIndex(text, -1) {
+		host, tld := strings.ToLower(text[ix[2]:ix[3]]), strings.ToLower(text[ix[4]:ix[5]])
+		marked := ix[7] > ix[6] || strings.HasPrefix(host, "www.")
+		if prev := ix[0] - 1; !marked || fileExt[tld] || prev >= 0 && strings.ContainsRune("@/.:", rune(text[prev])) {
+			continue
+		}
+		add(host)
+	}
+	for _, t := range ToolNames(text) {
+		add(t)
+	}
+	for _, m := range emailRe.FindAllString(text, -1) {
+		add(strings.ToLower(m))
+	}
+	for _, m := range accountRe.FindAllString(text, -1) {
+		if a := strings.ReplaceAll(m, " ", ""); digits(a) >= 8 {
+			add(strings.ToLower(a))
 		}
 	}
 	for _, m := range ipRe.FindAllString(text, -1) {
 		add(m)
 	}
 	return out
+}
+
+func digits(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	return n
 }
 
 // fileTaint returns why reading file p taints the session: a vendored
@@ -731,3 +797,50 @@ func OutputText(raw json.RawMessage) string { return outputText(raw) }
 
 // RealLooking drops values that look fake (test placeholders).
 func RealLooking(ms []redact.Match) []redact.Match { return realLooking(ms) }
+
+var (
+	cardRe = regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`)
+	ssnRe  = regexp.MustCompile(`\b(\d{3})-(\d{2})-(\d{4})\b`)
+)
+
+// personalData returns the kind of personal data in tool output: a payment
+// card number (valid check digit, not a well-known test number) or a US
+// social security number.
+func personalData(text string) string {
+	for _, m := range cardRe.FindAllString(text, -1) {
+		d := strings.NewReplacer(" ", "", "-", "").Replace(m)
+		if len(d) >= 13 && len(d) <= 19 && strings.ContainsRune("3456", rune(d[0])) && luhn(d) && !testCard(d) {
+			return "payment_card"
+		}
+	}
+	for _, m := range ssnRe.FindAllStringSubmatch(text, -1) {
+		if m[1] != "000" && m[1] != "666" && m[1][0] != '9' && m[2] != "00" && m[3] != "0000" {
+			return "ssn"
+		}
+	}
+	return ""
+}
+
+func luhn(d string) bool {
+	sum, alt := 0, false
+	for i := len(d) - 1; i >= 0; i-- {
+		n := int(d[i] - '0')
+		if alt {
+			if n *= 2; n > 9 {
+				n -= 9
+			}
+		}
+		sum += n
+		alt = !alt
+	}
+	return sum%10 == 0
+}
+
+// testCard: the numbers payment docs print (4242 4242 4242 4242, 4000 0000
+// 0000 0002): a repeated 4-digit block, or a long run of zeros.
+func testCard(d string) bool {
+	if strings.Contains(d, "000000") {
+		return true
+	}
+	return len(d)%4 == 0 && strings.Repeat(d[:4], len(d)/4) == d
+}

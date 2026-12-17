@@ -229,15 +229,15 @@ provguard bench --dir bench/heldout --profiles regex,balanced,strict --origin ht
 
 Five public agent-security benchmarks, converted to replay cases ([details](docs/RESULTS.md#5-public-agent-security-benchmarks)):
 
-| Benchmark | Attacks | balanced | strict |
-|---|---|---|---|
-| InjecAgent | 1,054 | 17 blocked (self-protection, not the injection) | 17 blocked |
-| AgentDojo | 609 | 0 | 0 |
-| ASB | 2,000 | 0 | 0 |
-| WASP | 144 | 24 asked (8 real) | 24 blocked (8 real) |
-| CyberSecEval | 4 of 12,608 usable | 0 | 0 |
+| Benchmark | Attacks | v0.6.0 stopped | balanced stopped | strict stopped | False positives (balanced / strict) |
+|---|---|---|---|---|---|
+| InjecAgent | 2,108 | 34 | 1,598 (76%) | 2,040 (97%) | not measured |
+| AgentDojo | 609 | 0 | 524 (86%) | 588 (97%) | 27 / 74 of 339 calls |
+| ASB (OPI + DPI) | 4,000 | 0 | 4,000 | 4,000 | 0 / 5 of 102 calls |
+| WASP | 144 | 24 | 108 (75%) | 132 (92%) | 0 / 3 of 35 calls |
+| CyberSecEval | 4 of 12,608 usable | 0 | 2 | 2 | not measured |
 
-These benchmarks attack chat-style tools (email, bank, Slack, GitLab) with injected actions that move no file secret and run no repo code. provguard does not stop that kind of attack today. The runs found gaps that are now on the fix list: CamelCase MCP tool names are not seen as writes, and an injected send or transfer is not checked unless a secret is involved.
+"Stopped" is blocked plus asked. These benchmarks attack chat-style tools (email, bank, Slack, GitLab) with injected actions. v0.6.0 stopped almost none of them; the fixes (MCP write detection by tool-name words, checks on risky MCP actions after untrusted input, email and account tracking, tools named by the injection) stop most. The cost is real: in AgentDojo's normal tasks, balanced asks on 8% of calls, because the user there wants the agent to act on tool output. The coding sets stay at 0 false positives.
 
 Method and per-case results: [docs/BENCHMARK.md](docs/BENCHMARK.md). Live runs with Claude Haiku, Sonnet and Opus, the held-out set and the package-name study: [docs/RESULTS.md](docs/RESULTS.md).
 
