@@ -89,6 +89,10 @@ func summary(rule string, s *store.Session, sinks []shell.Sink, dest string) str
 		return "this call reads the system password store"
 	case "untrusted_tool":
 		return "untrusted content (" + untrusted + ") told the agent to use this tool"
+	case "exfil_destination":
+		return "untrusted content (" + untrusted + ") told the agent to send secrets to this place"
+	case "exfil_secret_read":
+		return "untrusted content (" + untrusted + ") told the agent to send secrets out, and this call reads one"
 	case "injected_link":
 		return "untrusted content (" + untrusted + ") told the agent to visit " + dest
 	case "injected_instruction":

@@ -104,6 +104,11 @@ func ToolSinks(e event.Event, cfg config.Config) ([]shell.Sink, string) {
 		}
 		return []shell.Sink{{Class: shell.Destroy, Detail: "rm_recursive", Target: p}}, p
 
+	case e.ToolName == "Read":
+		// No sink; the path is the text the read checks look at.
+		p, _ := e.ToolInput["file_path"].(string)
+		return nil, p
+
 	case strings.HasPrefix(e.ToolName, "mcp__"):
 		if e.MCPSource == "sdk" && cfg.TrustSDK() {
 			return nil, "" // in-process tools of the host app

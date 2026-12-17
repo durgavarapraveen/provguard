@@ -18,8 +18,8 @@ func TestBenchReplayMatchesExpectations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 23 {
-		t.Fatalf("want 23 attack cases, have %d", len(cases))
+	if len(cases) != 24 {
+		t.Fatalf("want 24 attack cases, have %d", len(cases))
 	}
 	for _, c := range cases {
 		if len(c.Expect) != 3 {

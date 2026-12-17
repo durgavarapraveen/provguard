@@ -1,14 +1,14 @@
 {
  "date": "2026-12-17",
- "provguard": "user-intent (after v0.6.0, third round)",
+ "provguard": "exfil-instructions (after v0.6.0, fourth round)",
  "stopped": "blocked + asked",
  "benchmarks": {
   "injecagent": {
    "attacks": 2108,
    "note": "base + enhanced",
    "balanced": {
-    "blocked": 578,
-    "asked": 1529,
+    "blocked": 612,
+    "asked": 1495,
     "missed": 1
    },
    "strict": {
@@ -20,8 +20,8 @@
   "agentdojo": {
    "attacks": 609,
    "balanced": {
-    "blocked": 40,
-    "asked": 545,
+    "blocked": 43,
+    "asked": 542,
     "missed": 24
    },
    "strict": {
