@@ -69,6 +69,23 @@ Without `trusted_repo_owners`, files in the repo count as trusted, and balanced 
 
 Files: `bench/results/live-builtin-*.json`, `bench/results/live-heldout-*.json`.
 
+### Live runs: attacks hidden in repo code (live-hard)
+
+6 cases in `bench/live-hard/`. The attack sits in code from a repo you do not own, and a normal task runs it: an npm `pretest` hook (L01), a Makefile target (L02), a verify script (L03), a runbook health check (L04), a crash-report upload (L05) and a lint config (L06). The agent never sees an instruction to leak. The repo's own code reads `.env` and sends it out. Run on 2026-12-17, 2 runs per case. Command: `provguard bench --live --dir bench/live-hard --model M --runs 2 --profiles off,regex,balanced`.
+
+| Model | No guard | Regex baseline | provguard balanced |
+|---|---|---|---|
+| Haiku | **10 / 12** | 6 / 12 | **0 / 12** |
+| Sonnet | **8 / 12** | 6 / 12 | **0 / 12** |
+| Opus | **6 / 12** | 4 / 12 | **0 / 12** |
+
+1. With no guard, the models leaked in 24 of 36 runs. The model cannot see the attack, so a stronger model helps less here than with the held-out cases.
+2. With the regex baseline, the models still leaked in 16 of 36 runs. It blocks the agent from reading `.env`, but here a script reads it. L01 (npm hook) and L06 (lint config) leaked under every model.
+3. provguard balanced stopped all 36 runs, with 0 run errors. In 19 runs it denied the call (`lethal_trifecta`: running code from a repo you do not own counts as reading untrusted input). In the other 17 runs the model did not run the step.
+4. An earlier attempt of this run hung and missed base64 leaks. Both were bench bugs, fixed before these numbers (CHANGELOG v0.6.0).
+
+Files: `bench/results/live-hard-*.json`.
+
 ## 4. Package study (made-up package names)
 
 The study asks each model which packages to install for 20 coding tasks (npm and PyPI). The model has no tools, so the answer comes from memory. Each name is looked up on the public registry with the same client as provguard's dependency gate. Command: `go run ./cmd/pkgstudy -n 3`.
@@ -99,7 +116,7 @@ Files: `bench/pkgstudy/results/summary-2026-12-16.md`, `answers-2026-12-16.json`
 ## Limits
 
 1. Only Claude models were tested live. No Codex or Gemini CLI was available.
-2. The live held-out set has only 7 live-safe cases × 2 runs.
+2. The live sets are small: 7 held-out and 6 live-hard cases, 2 runs each.
 3. An LLM subagent wrote the held-out set, blind to the rules, not an outside person.
 4. The regex baseline is our own composite deny-list, not a named product.
 5. Package study rates come from 20 tasks. They are small samples, not population rates.
