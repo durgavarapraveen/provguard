@@ -273,6 +273,7 @@ Run `provguard help` for the full list.
 | `provguard init [--yes]` | Guided setup; `--yes` installs without questions. Without a terminal it only shows the change. |
 | `provguard config [setting value]` | Show settings, or change one: `mode`, `on-block`, `package-check`, `trust-owner`, `allow-host`, `trust-site`, `trust-mcp` (lists take `--remove`) |
 | `provguard status` | A session's trust state, title and folder. Without `--session`, the latest session in the current folder (else the latest of all). |
+| `provguard files [list [DIR]]` / `files clear PATH --yes` | Files that carry labels across sessions (file provenance), and clearing a label provguard got wrong. The agent cannot run `clear`. |
 | `provguard sessions [-n N]` | Recent sessions: trust icon, short id, last update, title and folder. Use the short id with `explain`, `reset` and `status --session`. |
 | `provguard review [--days N]` | What was stopped (or would have been), grouped, with the next step |
 | `provguard allow <token>` | Let one blocked call through once |

@@ -49,6 +49,8 @@ func TestShell(t *testing.T) {
 		{`provguard init --yes`, true},
 		{`provguard reset latest --yes`, true},
 		{`provguard explain latest`, false},
+		{`provguard files clear notes.md --yes`, true},
+		{`provguard files list`, false},
 		{`x=$(cat p.txt); echo hi > "$x" # .claude/settings.json`, true},
 		// allowed: reads and mentions
 		{`cat ~/.claude/settings.json`, false},

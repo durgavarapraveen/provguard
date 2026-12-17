@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `provguard files` lists files that carry labels; `files clear PATH --yes` removes a wrong label so it stops spreading. Agents cannot run `clear`.
 - File provenance follows programs: a script, build step or `python -c` that names a labeled file passes its labels to the session and to the files that changed during the call.
 - `mcp-proxy --approve-new` (on in the strict profile): a tool seen for the first time stays hidden until `mcp-proxy approve`, instead of being trusted on first use.
 - `provguard doctor` warns when the team bundle in force has expired or the last team sync failed.

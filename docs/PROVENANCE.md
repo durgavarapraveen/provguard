@@ -47,6 +47,14 @@ Each entry is one file:
 4. **Bound.** At most 2000 entries; entries older than 30 days go first.
    Over the cap, the oldest entries go.
 
+## Clearing a label
+
+Labels pass from file to file, so one wrong label can spread to every
+session that reads the file. `provguard files` lists the labeled files, and
+`provguard files clear PATH --yes` removes a label. Sessions that already
+read the file keep their labels (`provguard reset`). Agents cannot run
+`files clear` (self-protection).
+
 ## Explanation
 
 Each `deny` or `ask` (and each `would` in audit mode) records `causes` in the

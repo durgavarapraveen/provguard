@@ -268,3 +268,35 @@ func contains(xs []string, s string) bool {
 	}
 	return false
 }
+
+// The user can list labeled files and clear a wrong label; without --yes
+// nothing changes.
+func TestFilesListAndClear(t *testing.T) {
+	p := newProvEnv(t)
+	t.Cleanup(setEnv("PROVGUARD_HOME", p.home))
+	p.taintWeb("A")
+	p.write("A", "Write", "notes.md", "web text")
+	f := filepath.Join(p.work, "notes.md")
+	var out bytes.Buffer
+	if runFiles(nil, &out, &out) != 0 || !strings.Contains(out.String(), "[untrusted]") || !strings.Contains(out.String(), "notes.md") {
+		t.Fatalf("list: %s", out.String())
+	}
+	out.Reset()
+	if runFiles([]string{"clear", f}, &out, &out) != 0 || !strings.Contains(out.String(), "No change written") {
+		t.Fatalf("dry run: %s", out.String())
+	}
+	if st, _ := provenance.Load(p.home); st.Get(f) == nil {
+		t.Fatal("dry run cleared the label")
+	}
+	out.Reset()
+	if runFiles([]string{"clear", f, "--yes"}, &out, &out) != 0 {
+		t.Fatalf("clear: %s", out.String())
+	}
+	if st, _ := provenance.Load(p.home); st.Get(f) != nil {
+		t.Fatal("label still there")
+	}
+	p.read("B", "notes.md")
+	if p.session("B").Tainted {
+		t.Error("cleared file still taints")
+	}
+}
