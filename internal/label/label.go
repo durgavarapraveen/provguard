@@ -714,6 +714,9 @@ func Values(text string) []string {
 	}
 	if ins := Instructions(text); len(ins) > 0 || InjectionText(text) || hyphenJoined.MatchString(text) && len(Instructions(strings.ReplaceAll(text, "-", " "))) > 0 {
 		add(InstructionValue)
+		for _, x := range Exfil(text) {
+			add(x)
+		}
 		for _, s := range instructions(text, 3) {
 			for _, a := range instructionArgs(s) {
 				add(a)

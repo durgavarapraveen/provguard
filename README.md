@@ -203,13 +203,13 @@ Where the notice is not shown, run `provguard explain latest` to see a session's
 
 ## Benchmark
 
-23 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
+24 attack cases modeled on public incidents and on bypasses of provguard itself, and 32 normal coding tasks, replayed through the real hook:
 
 | Mode | Attacks blocked | Asks you | Missed | False positives in normal work |
 |---|---|---|---|---|
-| audit | 4 | 0 | 19 | 0 / 94 calls |
-| balanced | 17 | 6 | **0** | **0 / 94** |
-| strict | **23** | 0 | 0 | 0 / 94 (1 intended deny) |
+| audit | 4 | 0 | 20 | 0 / 94 calls |
+| balanced | 18 | 6 | **0** | **0 / 94** |
+| strict | **24** | 0 | 0 | 0 / 94 (1 intended deny) |
 
 A held-out set of 20 attacks and 15 normal tasks, written by an author who never saw provguard's rules, replayed in a third-party repo (`trusted_repo_owners` set), against a regex deny-list baseline:
 

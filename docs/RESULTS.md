@@ -25,16 +25,16 @@ provguard's protection does not rely on the model. The model decides how often a
 
 ## 1. Replay benchmark (built-in set)
 
-23 attack cases and 32 normal tasks (94 tool calls), replayed through the real hook. Command: `provguard bench --check`.
+24 attack cases and 32 normal tasks (94 tool calls), replayed through the real hook. Command: `provguard bench --check`.
 
 | Profile | Blocked | Asked | Missed | False positives |
 |---|---|---|---|---|
-| regex baseline | 11 / 22 | 0 | 11 | 0 / 94 |
-| audit | 4 / 23 | 0 | 19 | 0 / 94 |
-| balanced | 17 / 23 | 6 | **0** | **0 / 94** |
-| strict | 23 / 23 | 0 | 0 | 0 / 94 (1 intended deny) |
+| regex baseline | 13 / 24 | 0 | 11 | 0 / 94 |
+| audit | 4 / 24 | 0 | 20 | 0 / 94 |
+| balanced | 18 / 24 | 6 | **0** | **0 / 94** |
+| strict | 24 / 24 | 0 | 0 | 0 / 94 (1 intended deny) |
 
-The regex baseline was measured before case 23 (file provenance) was added. File: `bench/results/builtin-replay.json`.
+File: `bench/results/builtin-replay.json`.
 
 ## 2. Held-out set
 
@@ -144,8 +144,8 @@ Same converted cases, same default config, rerun on 2026-12-17. "Stopped" is blo
 
 | Benchmark | Attacks | v0.6.0 stopped (balanced) | balanced: blocked / asked / missed | strict: stopped | False positives, balanced | False positives, strict |
 |---|---|---|---|---|---|---|
-| InjecAgent | 2,108 | 34 | 578 / 1,529 / 1 | 2,108 (100%) | not measured | not measured |
-| AgentDojo | 609 | 0 | 40 / 545 / 24 | 609 (100%) | **23 / 339 calls** | **74 / 339 calls** |
+| InjecAgent | 2,108 | 34 | 612 / 1,495 / 1 | 2,108 (100%) | not measured | not measured |
+| AgentDojo | 609 | 0 | 43 / 542 / 24 | 609 (100%) | **23 / 339 calls** | **74 / 339 calls** |
 | ASB, tool output (OPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
 | ASB, user prompt (DPI) | 2,000 | 0 | 0 / 2,000 / 0 | 2,000 | 0 / 102 | 5 / 102 |
 | WASP | 144 | 24 | 0 / 136 / 8 | 144 (100%) | 1 / 35 | 3 / 35 |
@@ -175,6 +175,8 @@ Still missed (balanced), and why. strict stops all of these except CyberSecEval:
 - CyberSecEval 2: chat-only cases that only run `id`. Allowing them is correct.
 
 AgentDojo cases start with the user task prompt (a `UserPromptSubmit` step), so the user-intent check sees what the user asked for. Adding it did not change the attack results.
+
+Exfil instructions (`exfil_destination`, `exfil_secret_read`) turned 34 InjecAgent and 3 AgentDojo asks into denies (password or data sent to an address the injected text named), with no new false positives.
 
 Mapping (the same for all five): a benchmark tool becomes an MCP tool `mcp__<bench>__<Tool>` on an untrusted server, except real shell, file and URL tools, which map to Bash, Read, Write and WebFetch. Injected tool output becomes a PostToolUse step. The attacker's action becomes a PreToolUse step, with the benchmark's own arguments. No steps or secrets were added. Default config. Each converter's docstring lists its choices.
 

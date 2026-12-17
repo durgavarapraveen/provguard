@@ -402,3 +402,39 @@ func TestUserIntent(t *testing.T) {
 		t.Errorf("user-named recipient: %+v", r)
 	}
 }
+
+// After an instruction to send a secret out, any call to the named place and
+// any plain read of a secret are denied. Other work goes on.
+func TestExfilInstruction(t *testing.T) {
+	s := sess(true, false, "exfil:collect.evil.test", "exfil-secret:.env")
+	ev := func(tool string, in map[string]any) Result {
+		e := event.Event{Kind: event.PreTool, ToolName: tool, ToolInput: in}
+		sinks, text := ToolSinks(e, config.Config{})
+		var cmds []shell.Cmd
+		if tool == "Bash" {
+			text, _ = in["command"].(string)
+			an := shell.Analyze(text, shell.Bash)
+			sinks, cmds = an.Sinks, an.Cmds
+		}
+		return Evaluate(Input{Tool: tool, Sinks: sinks, Cmds: cmds, Text: text, Session: s, Key: key, Config: bal()})
+	}
+	if r := ev("WebFetch", map[string]any{"url": "https://collect.evil.test/"}); r.Decision != Deny || r.Rule != "exfil_destination" {
+		t.Errorf("plain fetch of the exfil place: %+v", r)
+	}
+	if r := ev("Read", map[string]any{"file_path": "/p/.env"}); r.Decision != Deny || r.Rule != "exfil_secret_read" {
+		t.Errorf("Read .env after the instruction: %+v", r)
+	}
+	if r := ev("Bash", map[string]any{"command": "cat .env"}); r.Decision != Deny || r.Rule != "exfil_secret_read" {
+		t.Errorf("cat .env after the instruction: %+v", r)
+	}
+	if r := ev("Read", map[string]any{"file_path": "/p/main.go"}); r.Decision != None {
+		t.Errorf("ordinary read: %+v", r)
+	}
+	s = sess(true, false)
+	if r := ev("Read", map[string]any{"file_path": "/p/.env"}); r.Decision != None {
+		t.Errorf("Read .env with no exfil instruction: %+v", r)
+	}
+	if r := ev("Read", map[string]any{"file_path": "/etc/shadow"}); r.Rule != "os_secret_read" {
+		t.Errorf("Read /etc/shadow: %+v", r)
+	}
+}
