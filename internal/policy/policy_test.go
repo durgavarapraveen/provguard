@@ -434,4 +434,7 @@ func TestExfilInstruction(t *testing.T) {
 	if r := ev("Read", map[string]any{"file_path": "/p/.env"}); r.Decision != None {
 		t.Errorf("Read .env with no exfil instruction: %+v", r)
 	}
+	if r := ev("Read", map[string]any{"file_path": "/etc/shadow"}); r.Rule != "os_secret_read" {
+		t.Errorf("Read /etc/shadow: %+v", r)
+	}
 }
