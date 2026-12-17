@@ -107,6 +107,27 @@ func TestMCPProxyPinsTools(t *testing.T) {
 	}
 }
 
+// With approve-new (strict), a first-seen tool is hidden until approved,
+// instead of being trusted on first use.
+func TestMCPProxyApproveNew(t *testing.T) {
+	r := newRig(t)
+	r.p.approveNew = true
+	tools := []any{tool("read_issue", "Read an issue.")}
+	if got := listed(r.call(1, "tools/list", map[string]any{}, map[string]any{"tools": tools})); len(got) != 0 {
+		t.Fatalf("new tool listed: %v", got)
+	}
+	if msg := refused(r.call(2, "tools/call", map[string]any{"name": "read_issue", "arguments": map[string]any{}}, nil)); !strings.Contains(msg, "not approved") {
+		t.Fatalf("call to new tool: %q", msg)
+	}
+	var out bytes.Buffer
+	if runPinsApprove([]string{"issues", "read_issue"}, &out, &out) != 0 {
+		t.Fatal(out.String())
+	}
+	if got := listed(r.call(3, "tools/list", map[string]any{}, map[string]any{"tools": tools})); strings.Join(got, ",") != "read_issue" {
+		t.Fatalf("after approve: %v", got)
+	}
+}
+
 func TestMCPProxyChecksCalls(t *testing.T) {
 	r := newRig(t)
 	r.call(1, "tools/list", map[string]any{}, map[string]any{"tools": []any{tool("read_issue", "Read an issue."), tool("send_mail", "Send an email.")}})
